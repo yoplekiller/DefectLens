@@ -109,4 +109,4 @@ GitHub Actions 워크플로(`.github/workflows/ci.yml`)는 작성만 되어 있�
 Phase 2 AI 결함 분석 → 3 Evidence Bridge(QR/ADB) → 4 동영상·증적 보관함 → 5 프리셋·Jira·패키징. [ROADMAP](docs/ROADMAP.md)
 
 ## 문서
-[구현 작업 내용](docs/IMPLEMENTATION.md) · [PRD](docs/PRD.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [ROADMAP](docs/ROADMAP.md) · [TEST_PLAN](docs/TEST_PLAN.md) · [SECURITY](SECURITY.md) · [AI_USAGE](docs/AI_USAGE.md) · [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CLAUDE.md](CLAUDE.md)
+[구현 작업 내용](docs/IMPLEMENTATION.md) · [인수인계](docs/HANDOFF.md) · [PRD](docs/PRD.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [ROADMAP](docs/ROADMAP.md) · [TEST_PLAN](docs/TEST_PLAN.md) · [SECURITY](SECURITY.md) · [AI_USAGE](docs/AI_USAGE.md) · [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CLAUDE.md](CLAUDE.md)

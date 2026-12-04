@@ -3,6 +3,9 @@
 ## 프로젝트
 QA 결함 증적 편집 도구. 로컬 전용(127.0.0.1). Phase 1(이미지 편집) 완료, 다음은 Phase 2(AI 결함 분석). 현황은 `docs/ROADMAP.md`.
 
+## 세션 시작
+먼저 `docs/HANDOFF.md`를 읽고 그 문서의 '시작할 때 5분 체크'와 '다음 작업'부터 진행한다. 세션 끝에 HANDOFF 상단을 갱신한다.
+
 ## 구조
 - `backend/defectlens/` FastAPI. `core/`(설정) `security/`(파일·요청 검증) `export/`(비파괴 보관) `api/`(health)
 - `frontend/src/modules/` 기능 모듈. `annotation-editor/`(모델·히스토리·좌표·캔버스) `export/` `image-input/`
