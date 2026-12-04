@@ -1,0 +1,19 @@
+# CHANGELOG
+
+형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/), 버전: SemVer.
+
+## [0.1.0] — 2026-12-05 — Phase 1 MVP
+### 추가
+- 이미지 열기: 붙여넣기·드래그 앤 드롭·파일 선택, 여러 장, 매직바이트 형식 검증, SHA-256 계산
+- 표시 도구 8종(사각형·원형·화살표·텍스트·번호·형광펜·불투명 마스킹·모자이크), 선택·이동·크기 조절·숫자 좌표·삭제·순서
+- 이미지별 Undo/Redo(최대 100단계, 연속 입력 병합), 원본 비교 보기
+- 확대/축소(휠, 버튼, 단축키), 화면 맞춤, Space 이동
+- PNG/JPEG 저장(원본 해상도), 클립보드 이미지 복사, 하단 설명 영역, 설명 텍스트 복사, 티켓 기반 파일명
+- 로컬 보관 API `POST /api/exports` (원본+편집본+annotations+meta, 덮어쓰기 금지, SHA-256 검증), `GET /api/health`
+- 보안: 127.0.0.1 바인딩, Host 검사, 커스텀 헤더 가드, 업로드 크기·형식·경로 검증, 저장소 위생 검사(pre-commit/CI)
+- UI: 사이드바(미구현 모듈 '준비 중' 표시), 홈(모듈 상태·단축키), 설정(테마·백엔드 상태·AI 정책), 다크/라이트, 패널 크기 조절
+- 테스트: pytest 44, Vitest 48, Playwright E2E 11
+- 문서: README, IMPLEMENTATION(구현 작업 내용), PRD, ARCHITECTURE, ROADMAP, TEST_PLAN, SECURITY, AI_USAGE, CONTRIBUTING, CLAUDE.md
+
+### 수정 (개발 중 발견)
+- 번호 배지·화살표를 이미지 바깥에 만들 수 있던 문제 → 그리기 좌표를 이미지 경계로 제한 (회귀 E2E-11)

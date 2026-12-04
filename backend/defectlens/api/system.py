@@ -1,0 +1,19 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+
+from defectlens import __version__
+
+router = APIRouter(prefix="/api", tags=["system"])
+
+
+@router.get("/health")
+def health(request: Request) -> dict:
+    s = request.app.state.settings
+    return {
+        "status": "ok",
+        "version": __version__,
+        "external_ai_enabled": s.external_ai_enabled,
+        "data_dir": str(s.data_dir),
+        "max_upload_mb": s.max_upload_bytes // (1024 * 1024),
+    }

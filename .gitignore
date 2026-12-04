@@ -1,0 +1,33 @@
+# dependencies / build
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# secrets (API keys go in environment variables or the OS credential store, never in files here)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+secrets*.json
+
+# evidence data. Default location is %LOCALAPPDATA%\DefectLens (outside the repo
+# and outside OneDrive); these patterns are a second line of defence.
+data/
+evidence/
+exports/
+*.mp4
+*.mov
+*.webm
+# Images/videos are only allowed in frontend/e2e/fixtures/ and docs/images/
+# (synthetic). Enforced by scripts/check_repo_hygiene.py in CI and pre-commit.
+
+.vscode/
+.idea/
