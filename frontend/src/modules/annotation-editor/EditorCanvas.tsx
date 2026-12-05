@@ -17,7 +17,8 @@ import {
 } from "react-konva";
 import type { ImageDoc } from "../image-input/loadImage";
 import { contrastText } from "./color";
-import { boxFromPoints, clamp, clampPoint, clipBox, zoomAt, type Point, type Viewport } from "./geometry";
+import { normalizeCrop } from "./crop";
+import { boxFromPoints, clamp, clampPoint, clipBox, zoomAt, type Box, type Point, type Viewport } from "./geometry";
 import { createAnnotation, type Annotation, type DrawStyle, type Tool } from "./model";
 import { pixelatedCanvas } from "./mosaic";
 
@@ -37,6 +38,9 @@ interface Props {
   onSelect: (id: string | null) => void;
   onAdd: (a: Annotation) => void;
   onChange: (id: string, patch: Partial<Annotation>) => void;
+  /** 현재 자르기 영역(없으면 null). 영역 밖은 어둡게 표시만 하고 내보내기에서 빠진다. */
+  crop: Box | null;
+  onCrop: (box: Box) => void;
 }
 
 const r = Math.round;
@@ -48,6 +52,8 @@ export function EditorCanvas(props: Props) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [draft, setDraft] = useState<Annotation | null>(null);
   const draftRef = useRef<{ start: Point; ann: Annotation } | null>(null);
+  const cropStartRef = useRef<Point | null>(null);
+  const [cropDraft, setCropDraft] = useState<Box | null>(null);
   const mosaicSource = useMemo(() => pixelatedCanvas(doc.element), [doc.element]);
   const interactive = tool === "select" && !showOriginal;
 
@@ -105,8 +111,21 @@ export function EditorCanvas(props: Props) {
     props.onSelect(a.id);
   };
 
+  const finishCrop = () => {
+    const start = cropStartRef.current;
+    const box = cropDraft;
+    cropStartRef.current = null;
+    setCropDraft(null);
+    if (!start || !box) return;
+    const c = normalizeCrop(box, doc.width, doc.height);
+    if (c) props.onCrop(c);
+  };
+
   useEffect(() => {
-    const up = () => draftRef.current && finishDraft();
+    const up = () => {
+      if (draftRef.current) finishDraft();
+      if (cropStartRef.current) finishCrop();
+    };
     window.addEventListener("mouseup", up);
     return () => window.removeEventListener("mouseup", up);
   });
@@ -121,6 +140,11 @@ export function EditorCanvas(props: Props) {
     if (showOriginal) return;
     const p = pointer();
     if (!p) return;
+    if (tool === "crop") {
+      cropStartRef.current = p;
+      setCropDraft({ x: p.x, y: p.y, width: 0, height: 0 });
+      return;
+    }
     if (tool === "text" || tool === "number") {
       const a = createAnnotation(tool, { x: r(p.x), y: r(p.y) }, style, annotations);
       if (a.kind === "number") {
@@ -138,6 +162,11 @@ export function EditorCanvas(props: Props) {
   };
 
   const onMouseMove = () => {
+    if (cropStartRef.current) {
+      const p = pointer();
+      if (p) setCropDraft(boxFromPoints(cropStartRef.current, p));
+      return;
+    }
     const d = draftRef.current;
     if (!d) return;
     const p = pointer();
@@ -186,7 +215,10 @@ export function EditorCanvas(props: Props) {
           draggable={tool === "select"}
           onMouseDown={onMouseDown}
           onMouseMove={onMouseMove}
-          onMouseUp={() => draftRef.current && finishDraft()}
+          onMouseUp={() => {
+            if (draftRef.current) finishDraft();
+            if (cropStartRef.current) finishCrop();
+          }}
           onWheel={onWheel}
           onDragEnd={onStageDragEnd}
         >
@@ -235,6 +267,7 @@ export function EditorCanvas(props: Props) {
               boundBoxFunc={(oldBox, newBox) => (newBox.width < 4 || newBox.height < 4 ? oldBox : newBox)}
             />
           </Layer>
+          <CropOverlay crop={cropDraft ?? props.crop} imgW={doc.width} imgH={doc.height} scale={viewport.scale} drafting={!!cropDraft} />
         </Stage>
       )}
     </div>
@@ -429,4 +462,20 @@ function AnnotationShape({ a, scale, mosaicSource, interactive, selected, onSele
       );
     }
   }
+}
+
+/** 자르기 영역 밖을 어둡게. ui-helper 레이어라 내보내기에는 들어가지 않는다. */
+function CropOverlay({ crop, imgW, imgH, scale, drafting }: { crop: Box | null; imgW: number; imgH: number; scale: number; drafting: boolean }) {
+  if (!crop) return null;
+  const shade = "rgba(15, 23, 42, 0.55)";
+  const { x, y, width: w, height: h } = crop;
+  return (
+    <Layer name="ui-helper" listening={false}>
+      <Rect x={0} y={0} width={imgW} height={y} fill={shade} />
+      <Rect x={0} y={y + h} width={imgW} height={imgH - y - h} fill={shade} />
+      <Rect x={0} y={y} width={x} height={h} fill={shade} />
+      <Rect x={x + w} y={y} width={imgW - x - w} height={h} fill={shade} />
+      <Rect x={x} y={y} width={w} height={h} stroke={drafting ? "#f59e0b" : "#ffffff"} strokeWidth={2 / scale} dash={[8 / scale, 6 / scale]} />
+    </Layer>
+  );
 }

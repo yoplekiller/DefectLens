@@ -84,3 +84,17 @@ export async function inspectImage(page: Page, bytes: Buffer, points: [number, n
     { b64: bytes.toString("base64"), pts: points, type: mime },
   );
 }
+
+/** 원본 픽셀 좌표로 캔버스 위를 드래그(화면 맞춤 상태: 이미지가 캔버스 가운데, 축척은 확대 비율 표시에서 읽음). */
+export async function dragOnImage(page: Page, img: { width: number; height: number }, from: [number, number], to: [number, number]) {
+  const scale = Number((await page.getByTestId("zoom-level").textContent())!.replace("%", "")) / 100;
+  const off = ([x, y]: [number, number]): [number, number] => [(x - img.width / 2) * scale, (y - img.height / 2) * scale];
+  await dragOnCanvas(page, off(from), off(to));
+}
+
+/** 오른쪽 패널의 자르기 정보 → {x,y,width,height} 또는 null */
+export async function readCrop(page: Page) {
+  const t = (await page.getByTestId("crop-info").textContent()) ?? "";
+  const m = t.match(/(\d+) × (\d+)px \(위치 (\d+), (\d+)\)/);
+  return m ? { width: Number(m[1]), height: Number(m[2]), x: Number(m[3]), y: Number(m[4]) } : null;
+}

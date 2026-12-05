@@ -9,6 +9,7 @@ import { EditorCanvas } from "../modules/annotation-editor/EditorCanvas";
 import { fitViewport, zoomAt, type Viewport } from "../modules/annotation-editor/geometry";
 import type { HistoryAction } from "../modules/annotation-editor/history";
 import { PALETTE, defaultStyleFor, type Annotation, type Tool } from "../modules/annotation-editor/model";
+import { annotationsInCrop, outputRegion } from "../modules/annotation-editor/crop";
 import { AnnotationList, ImageInfoPanel, PropertiesPanel } from "../modules/annotation-editor/SidePanels";
 import { useWorkspace } from "../modules/annotation-editor/WorkspaceContext";
 import { buildEvidenceFilename } from "../modules/export/filename";
@@ -35,6 +36,7 @@ const TOOLS: { tool: Tool; key: string; icon: string }[] = [
   { tool: "highlight", key: "H", icon: "▬" },
   { tool: "mask", key: "K", icon: "■" },
   { tool: "mosaic", key: "M", icon: "▦" },
+  { tool: "crop", key: "C", icon: "✂" },
 ];
 const KEY_TO_TOOL = Object.fromEntries(TOOLS.map((x) => [x.key.toLowerCase(), x.tool])) as Record<string, Tool>;
 
@@ -49,6 +51,9 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
   const doc = state.docs.find((d) => d.id === state.activeId) ?? null;
   const history = doc ? state.histories[doc.id] : null;
   const annotations = history?.present ?? [];
+  const crop = doc ? (state.crops[doc.id] ?? null) : null;
+  /** 결과물(저장·복사·설명)에 실제로 보이는 표시 */
+  const visibleAnnotations = annotationsInCrop(annotations, crop);
 
   const [tool, setTool] = useState<Tool>("rect");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -121,7 +126,7 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
     const stage = stageRef.current;
     if (!stage || !doc) return null;
     setSelectedId(null);
-    return exportCanvas(stage, doc.width, doc.height, annotations, { format: fmt, includeLegend });
+    return exportCanvas(stage, outputRegion(doc, crop), visibleAnnotations, { format: fmt, includeLegend });
   };
 
   const filename = (fmt: ExportFormat) => buildEvidenceFilename({ ticket, ext: fmt === "png" ? "png" : "jpg" });
@@ -159,7 +164,7 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
         originalName: doc.name || `pasted.${doc.kind === "jpeg" ? "jpg" : doc.kind}`,
         edited: blob,
         editedName: filename(format),
-        meta: { ticket: ticket || undefined, annotations },
+        meta: { ticket: ticket || undefined, annotations, crop },
       });
       const match = doc.sha256 === null || res.original_sha256 === doc.sha256;
       if (!res.integrity_verified || !match) {
@@ -175,7 +180,7 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
   };
 
   const doCopyText = async () => {
-    const items = legendItems(annotations);
+    const items = legendItems(visibleAnnotations);
     if (items.length === 0) return setStatus({ kind: "info", text: "설명이 입력된 표시 객체가 없습니다." });
     await copyText(items.map((i) => `${i.marker} ${i.text}`).join("\n"));
     setStatus({ kind: "success", text: `설명 ${items.length}줄을 복사했습니다.` });
@@ -427,6 +432,19 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
               className="w-14 rounded border border-slate-300 bg-white px-1 py-0.5 dark:border-slate-700 dark:bg-slate-950"
             />
           </label>
+          {crop && doc && (
+            <Button
+              variant="ghost"
+              data-testid="crop-reset"
+              title="자르기 해제 (원본 전체로)"
+              onClick={() => {
+                dispatch({ type: "crop", id: doc.id, crop: null });
+                setStatus({ kind: "info", text: "자르기를 해제했습니다. 원본 전체를 내보냅니다." });
+              }}
+            >
+              자르기 해제
+            </Button>
+          )}
           <span className="flex-1" />
           <Button variant="ghost" onClick={() => zoomBy(1 / 1.25)} disabled={!doc} title={`${t("action.zoomOut")} (-)`}>
             −
@@ -462,6 +480,15 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
                 if (a.kind === "text") setTimeout(() => textRef.current?.select(), 0);
               }}
               onChange={(id, patch) => edit({ type: "update", id, patch })}
+              crop={crop}
+              onCrop={(box) => {
+                dispatch({ type: "crop", id: doc.id, crop: box });
+                setTool("select");
+                setStatus({
+                  kind: "info",
+                  text: `자르기 적용: ${box.width}×${box.height}px. 저장·복사·로컬 보관·AI 전송에 이 영역만 나갑니다. 원본은 그대로입니다.`,
+                });
+              }}
             />
           ) : doc ? (
             <SizeProbe onSize={setContainer} />
@@ -508,7 +535,7 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
             {t("label.legend")}
           </label>
           <span className="flex-1" />
-          <Button onClick={doCopyText} disabled={!doc}>
+          <Button onClick={doCopyText} disabled={!doc} data-testid="copy-text">
             {t("action.copyText")}
           </Button>
           <Button onClick={doCopy} disabled={!doc} title="Ctrl+C" data-testid="copy-image">
@@ -579,7 +606,7 @@ export function ImageEditorPage({ health }: { health: Health | null }) {
               onDelete={deleteSelected}
               onReorder={(direction) => selected && edit({ type: "reorder", id: selected.id, direction })}
             />
-            <ImageInfoPanel doc={doc} annotationCount={annotations.length} />
+            <ImageInfoPanel doc={doc} annotationCount={annotations.length} crop={crop} hiddenByCrop={annotations.length - visibleAnnotations.length} />
           </>
         ) : (
           <p className="text-sm text-slate-500 dark:text-slate-400">이미지를 열면 표시 객체 목록과 속성이 여기에 나타납니다.</p>

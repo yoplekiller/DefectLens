@@ -5,7 +5,7 @@ import json
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import ValidationError
 
-from defectlens.export.service import ExportMeta, result_dict, save_export
+from defectlens.export.service import CropOutOfBoundsError, ExportMeta, result_dict, save_export
 from defectlens.security.files import InvalidFileError
 
 router = APIRouter(prefix="/api/exports", tags=["export"])
@@ -40,4 +40,6 @@ async def create_export(
         result = save_export(settings, original_bytes, edited_bytes, meta_obj)
     except InvalidFileError as exc:
         raise HTTPException(status_code=415, detail=str(exc)) from exc
+    except CropOutOfBoundsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result_dict(result)

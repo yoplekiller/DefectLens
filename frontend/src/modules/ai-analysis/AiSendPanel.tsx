@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button, SectionTitle, formatBytes } from "../../components/ui";
 import { aiAnalyze, aiPrepare, fetchAiStatus, type AiAnalyzeResponse, type AiGateStatus, type AiIssue, type AiPrepareSummary } from "../../core/api";
+import { outputRegion } from "../annotation-editor/crop";
+import type { Box } from "../annotation-editor/geometry";
 import { useWorkspace } from "../annotation-editor/WorkspaceContext";
 import { STATUS_TEXT, findingsToAnnotations, type AiFinding } from "./aiResult";
 import { renderForAI } from "./privacyRender";
@@ -10,8 +12,9 @@ const IMAGE_ID = "img-1";
 type Phase =
   | { kind: "idle" }
   | { kind: "busy"; text: string }
-  | { kind: "confirm"; summary: AiPrepareSummary; previewUrl: string; applied: number; docId: string }
-  | { kind: "result"; response: AiAnalyzeResponse; docId: string; added: number | null };
+  | { kind: "confirm"; summary: AiPrepareSummary; previewUrl: string; applied: number; docId: string; region: Box; cropped: boolean }
+  /** region = 보낸 영역(원본 픽셀). 결과 좌표를 원본 위치로 되돌릴 때 보낼 당시 값을 쓴다(그 사이 자르기를 바꿔도) */
+  | { kind: "result"; response: AiAnalyzeResponse; docId: string; region: Box; added: number | null };
 
 /**
  * 전송 확인 → 분석 → 편집기 추가. 서버의 2단계 관문(prepare → 확인된 지문만 analyze)을 그대로 따른다.
@@ -21,6 +24,7 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
   const { state, dispatch, style } = useWorkspace();
   const doc = state.docs.find((d) => d.id === state.activeId) ?? null;
   const annotations = doc ? (state.histories[doc.id]?.present ?? []) : [];
+  const crop = doc ? (state.crops[doc.id] ?? null) : null;
   const [status, setStatus] = useState<AiGateStatus | null | "loading">("loading");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
@@ -54,21 +58,22 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
     setError(null);
     setPhase({ kind: "busy", text: "전송할 이미지를 만드는 중…" });
     try {
-      const { blob, applied } = await renderForAI(doc, annotations);
+      const region = outputRegion(doc, crop);
+      const { blob, applied } = await renderForAI(doc, annotations, region);
       const summary = await aiPrepare([{ id: IMAGE_ID, blob }], issue);
-      setPhase({ kind: "confirm", summary, previewUrl: URL.createObjectURL(blob), applied, docId: doc.id });
+      setPhase({ kind: "confirm", summary, previewUrl: URL.createObjectURL(blob), applied, docId: doc.id, region, cropped: crop !== null });
     } catch (e) {
       setError((e as Error).message);
       setPhase({ kind: "idle" });
     }
   };
 
-  const send = async (summary: AiPrepareSummary, docId: string) => {
+  const send = async (summary: AiPrepareSummary, docId: string, region: Box) => {
     setError(null);
     setPhase({ kind: "busy", text: `${summary.provider}에 보내는 중…` });
     try {
       const response = await aiAnalyze(summary.request_hash);
-      setPhase({ kind: "result", response, docId, added: null });
+      setPhase({ kind: "result", response, docId, region, added: null });
     } catch (e) {
       setError((e as Error).message);
       setPhase({ kind: "idle" });
@@ -81,7 +86,7 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
       setError("분석한 이미지가 닫혀 있어 추가할 수 없습니다.");
       return;
     }
-    const { annotations: created } = findingsToAnnotations(p.response.result.findings, IMAGE_ID, target, style);
+    const { annotations: created } = findingsToAnnotations(p.response.result.findings, IMAGE_ID, p.region, style);
     for (const a of created) dispatch({ type: "edit", id: target.id, action: { type: "add", annotation: a } });
     setPhase({ ...p, added: created.length });
   };
@@ -118,6 +123,10 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
                   </dd>
                 </div>
               ))}
+              <dt className="text-slate-500">자르기</dt>
+              <dd data-testid="ai-crop">
+                {phase.cropped ? `자른 영역만 전송 (${phase.region.width}×${phase.region.height}px, 나머지는 보내지 않음)` : "없음 — 원본 전체 전송"}
+              </dd>
               <dt className="text-slate-500">가림 처리</dt>
               <dd data-testid="ai-applied">{phase.applied > 0 ? `마스킹·모자이크 ${phase.applied}개 적용됨` : "없음 — 민감정보가 있으면 취소하고 먼저 가리세요"}</dd>
               <dt className="text-slate-500">다른 표시</dt>
@@ -135,7 +144,7 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
             </dl>
           </div>
           <div className="flex gap-2">
-            <Button variant="primary" data-testid="ai-send" onClick={() => send(phase.summary, phase.docId)}>
+            <Button variant="primary" data-testid="ai-send" onClick={() => send(phase.summary, phase.docId, phase.region)}>
               보내기
             </Button>
             <Button variant="ghost" data-testid="ai-cancel" onClick={() => setPhase({ kind: "idle" })}>

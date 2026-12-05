@@ -30,8 +30,8 @@ export const MODULES: ModuleInfo[] = [
     label: "이미지 편집",
     status: "ready",
     phase: 1,
-    summary: "붙여넣기 → 박스·화살표·번호·설명 → 복사/저장",
-    planned: ["이미지 자르기", "고객사별 스타일 프리셋", "재현 절차 다중 이미지 배치"],
+    summary: "붙여넣기 → 박스·화살표·번호·설명 → 자르기(비파괴) → 복사/저장",
+    planned: ["고객사별 스타일 프리셋", "재현 절차 다중 이미지 배치"],
   },
   {
     id: "evidence-bridge",

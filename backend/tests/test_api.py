@@ -125,3 +125,44 @@ def test_malicious_source_filename_is_not_used_as_path(client, settings):
     record = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     assert record["source_name"] == "evil.png"
     assert not (settings.data_dir.parent / "evil.png").exists()
+
+
+def _export_with_crop(client, crop, size=(540, 1170), edited_size=(200, 300)):
+    meta = {"annotations": [], "crop": crop}
+    return client.post(
+        "/api/exports",
+        files=_files(make_image("PNG", size), make_image("PNG", edited_size)),
+        data={"meta": json.dumps(meta)},
+        headers=GUARD,
+    )
+
+
+def test_export_records_crop_and_keeps_original_whole(client):
+    res = _export_with_crop(client, {"x": 10, "y": 20, "width": 200, "height": 300})
+    assert res.status_code == 201, res.text
+    body = res.json()
+    folder = Path(body["directory"])
+    record = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    assert record["crop"] == {"x": 10, "y": 20, "width": 200, "height": 300}
+    # 원본은 자르지 않은 전체 그대로
+    assert (record["original"]["width"], record["original"]["height"]) == (540, 1170)
+    assert (record["edited_image"]["width"], record["edited_image"]["height"]) == (200, 300)
+
+
+def test_export_without_crop_records_null(client):
+    res = _export_with_crop(client, None, edited_size=(540, 1170))
+    folder = Path(res.json()["directory"])
+    assert json.loads((folder / "meta.json").read_text(encoding="utf-8"))["crop"] is None
+
+
+def test_crop_outside_original_is_rejected(client, settings):
+    before = list((settings.data_dir / "exports").glob("*")) if (settings.data_dir / "exports").exists() else []
+    res = _export_with_crop(client, {"x": 400, "y": 0, "width": 200, "height": 100})  # 400+200 > 540
+    assert res.status_code == 422
+    after = list((settings.data_dir / "exports").glob("*")) if (settings.data_dir / "exports").exists() else []
+    assert after == before  # 아무것도 저장하지 않음
+
+
+def test_crop_with_invalid_numbers_is_rejected(client):
+    for crop in ({"x": -1, "y": 0, "width": 10, "height": 10}, {"x": 0, "y": 0, "width": 0, "height": 10}, {"x": 0, "y": 0, "width": 1.5, "height": 10}):
+        assert _export_with_crop(client, crop).status_code == 422, crop

@@ -1,4 +1,5 @@
 import type Konva from "konva";
+import type { Box } from "../annotation-editor/geometry";
 import type { Annotation } from "../annotation-editor/model";
 import { layoutLegend, legendItems } from "./legend";
 
@@ -12,10 +13,10 @@ export interface ExportOptions {
 
 /**
  * Render the image + annotations at the ORIGINAL resolution, independent of the
- * current zoom. The stage transform is reset for the duration of one synchronous
+ * current zoom. `region` is the output area in image pixels (whole image, or the crop). The stage transform is reset for the duration of one synchronous
  * call and restored before the browser paints, so the user sees no flicker.
  */
-export function renderAnnotated(stage: Konva.Stage, width: number, height: number): HTMLCanvasElement {
+export function renderAnnotated(stage: Konva.Stage, region: Box): HTMLCanvasElement {
   const saved = { scale: stage.scale(), pos: stage.position() };
   const helpers = stage.find(".ui-helper");
   const visibility = helpers.map((n) => n.visible());
@@ -27,7 +28,8 @@ export function renderAnnotated(stage: Konva.Stage, width: number, height: numbe
   try {
     stage.scale({ x: 1, y: 1 });
     stage.position({ x: 0, y: 0 });
-    return stage.toCanvas({ x: 0, y: 0, width, height, pixelRatio: 1 });
+    // scale 1 · position 0 이므로 stage 좌표 = 원본 픽셀 좌표
+    return stage.toCanvas({ x: region.x, y: region.y, width: region.width, height: region.height, pixelRatio: 1 });
   } finally {
     stage.scale(saved.scale);
     stage.position(saved.pos);
@@ -70,12 +72,12 @@ export function composeWithLegend(base: HTMLCanvasElement, annotations: Annotati
 
 export function exportCanvas(
   stage: Konva.Stage,
-  width: number,
-  height: number,
+  region: Box,
+  /** 설명 영역에 넣을 표시 — 자른 경우 영역 안의 것만 넘길 것 */
   annotations: Annotation[],
   opts: ExportOptions,
 ): HTMLCanvasElement {
-  const base = renderAnnotated(stage, width, height);
+  const base = renderAnnotated(stage, region);
   if (!opts.includeLegend && opts.format === "png") return base;
   return composeWithLegend(base, opts.includeLegend ? annotations : [], opts.format);
 }

@@ -37,11 +37,25 @@ ORIGINAL_FORMATS = frozenset({"png", "jpeg", "webp", "gif"})
 EDITED_FORMATS = frozenset({"png", "jpeg"})
 
 
+class CropBox(BaseModel):
+    """편집 결과의 자르기 영역(원본 픽셀). 원본 파일은 자르지 않고 기록만 한다."""
+
+    x: int = Field(ge=0, le=100_000)
+    y: int = Field(ge=0, le=100_000)
+    width: int = Field(ge=1, le=100_000)
+    height: int = Field(ge=1, le=100_000)
+
+
+class CropOutOfBoundsError(ValueError):
+    pass
+
+
 class ExportMeta(BaseModel):
     ticket: str | None = Field(default=None, max_length=64)
     note: str | None = Field(default=None, max_length=2000)
     source_name: str | None = Field(default=None, max_length=255)
     annotations: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
+    crop: CropBox | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +85,12 @@ def save_export(
 ) -> ExportResult:
     original_info: ImageInfo = verify_image(original, ORIGINAL_FORMATS)
     edited_info: ImageInfo = verify_image(edited, EDITED_FORMATS)
+    c = meta.crop
+    if c is not None and (c.x + c.width > original_info.width or c.y + c.height > original_info.height):
+        # 아무것도 쓰기 전에 거부
+        raise CropOutOfBoundsError(
+            f"crop {c.x},{c.y} {c.width}x{c.height} exceeds original {original_info.width}x{original_info.height}"
+        )
 
     now = now or datetime.now()
     export_id = uuid.uuid4().hex[:8]
@@ -104,6 +124,7 @@ def save_export(
         "note": meta.note,
         "source_name": safe_component(meta.source_name, max_len=120) if meta.source_name else None,
         "edited": True,
+        "crop": meta.crop.model_dump() if meta.crop else None,
         "original": {
             "file": original_path.name,
             "format": original_info.kind,

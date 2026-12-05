@@ -7,6 +7,7 @@ export const ko = {
   "tool.number": "번호",
   "tool.highlight": "형광펜",
   "tool.mask": "불투명 마스킹",
+  "tool.crop": "자르기",
   "tool.mosaic": "모자이크",
   "action.open": "이미지 열기",
   "action.undo": "실행 취소",

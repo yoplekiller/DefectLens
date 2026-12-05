@@ -50,11 +50,12 @@ function describe(f: AiFinding): string {
  * imageId에 해당하는 결과만 변환한다.
  * - found / uncertain(+box) → 사각형
  * - not_visible, box 없는 uncertain → 그리지 않고 listOnly로 (억지로 영역을 만들지 않음)
+ * `region`은 AI에 보낸 이미지의 영역(원본 픽셀). 자른 이미지를 보냈으면 x/y만큼 되돌려 원본 위치에 놓는다.
  */
 export function findingsToAnnotations(
   findings: AiFinding[],
   imageId: string,
-  doc: { width: number; height: number },
+  region: { width: number; height: number; x?: number; y?: number },
   style: DrawStyle,
 ): { annotations: Annotation[]; listOnly: AiFinding[] } {
   const annotations: Annotation[] = [];
@@ -65,11 +66,13 @@ export function findingsToAnnotations(
       listOnly.push(f);
       continue;
     }
-    const px = fromNormalized(f.box, doc.width, doc.height);
-    const x = Math.min(Math.max(0, Math.round(px.x)), doc.width - 1);
-    const y = Math.min(Math.max(0, Math.round(px.y)), doc.height - 1);
-    const width = Math.max(1, Math.min(Math.round(px.width), doc.width - x));
-    const height = Math.max(1, Math.min(Math.round(px.height), doc.height - y));
+    const px = fromNormalized(f.box, region.width, region.height);
+    const lx = Math.min(Math.max(0, Math.round(px.x)), region.width - 1);
+    const ly = Math.min(Math.max(0, Math.round(px.y)), region.height - 1);
+    const width = Math.max(1, Math.min(Math.round(px.width), region.width - lx));
+    const height = Math.max(1, Math.min(Math.round(px.height), region.height - ly));
+    const x = lx + (region.x ?? 0);
+    const y = ly + (region.y ?? 0);
     annotations.push({
       id: newId("ai"),
       kind: "rect",

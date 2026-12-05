@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import { Button, SectionTitle, formatBytes } from "../../components/ui";
 import type { ImageDoc } from "../image-input/loadImage";
+import type { Box } from "./geometry";
 import { KIND_LABEL, PALETTE, type Annotation } from "./model";
 
 export function AnnotationList({
@@ -189,7 +190,17 @@ export function PropertiesPanel({
   );
 }
 
-export function ImageInfoPanel({ doc, annotationCount }: { doc: ImageDoc; annotationCount: number }) {
+export function ImageInfoPanel({
+  doc,
+  annotationCount,
+  crop = null,
+  hiddenByCrop = 0,
+}: {
+  doc: ImageDoc;
+  annotationCount: number;
+  crop?: Box | null;
+  hiddenByCrop?: number;
+}) {
   return (
     <section className="text-sm">
       <SectionTitle>{t("label.imageInfo")}</SectionTitle>
@@ -206,6 +217,12 @@ export function ImageInfoPanel({ doc, annotationCount }: { doc: ImageDoc; annota
         </dd>
         <dt className="text-slate-500">표시</dt>
         <dd>{annotationCount}개 (원본과 분리 보관)</dd>
+        <dt className="text-slate-500">자르기</dt>
+        <dd data-testid="crop-info">
+          {crop
+            ? `${crop.width} × ${crop.height}px (위치 ${crop.x}, ${crop.y})${hiddenByCrop ? ` · 영역 밖 표시 ${hiddenByCrop}개는 결과물에서 빠짐` : ""}`
+            : "없음 (원본 전체)"}
+        </dd>
       </dl>
       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
         원본 이미지는 수정되지 않습니다. 표시 객체는 별도 레이어이며 저장 시에만 합성됩니다.

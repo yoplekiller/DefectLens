@@ -16,6 +16,23 @@ const found = (over: Partial<AiFinding> = {}): AiFinding => ({
 });
 
 describe("findingsToAnnotations", () => {
+  it("자른 이미지를 보냈으면 결과 좌표를 원본 위치로 되돌린다(offset)", () => {
+    // 원본 1000×2000 중 (100,300)부터 400×800을 잘라 보냄 → AI 좌표는 잘린 이미지 기준
+    const region = { x: 100, y: 300, width: 400, height: 800 };
+    const f = found({ box: { x: 0.5, y: 0.25, width: 0.25, height: 0.1 } });
+    const { annotations } = findingsToAnnotations([f], "img-1", region, style);
+    expect(annotations[0]).toMatchObject({ x: 300, y: 500, width: 100, height: 80 });
+  });
+
+  it("offset이 있어도 자른 영역 밖으로 나가지 않는다", () => {
+    const region = { x: 100, y: 300, width: 400, height: 800 };
+    const { annotations } = findingsToAnnotations([found({ box: { x: 0.999, y: 0.999, width: 0.001, height: 0.001 } })], "img-1", region, style);
+    const a = annotations[0];
+    expect(a.x + a.width).toBeLessThanOrEqual(500);
+    expect(a.y + a.height).toBeLessThanOrEqual(1100);
+    expect(a.x).toBeGreaterThanOrEqual(100);
+  });
+
   it("found → 원본 픽셀 좌표의 빨간 사각형(source=ai)", () => {
     const { annotations, listOnly } = findingsToAnnotations([found()], "img-1", doc, style);
     expect(listOnly).toEqual([]);

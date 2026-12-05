@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
-import { PORTRAIT, dragOnCanvas, inspectImage, items, openEditor, readProps, uploadImage } from "./helpers";
+import { PORTRAIT, dragOnCanvas, dragOnImage, inspectImage, items, openEditor, readCrop, readProps, uploadImage } from "./helpers";
 
 const STATUS = { provider: "test-fake", external: true, external_enabled: true, available: true, reason: null };
 const SUMMARY = {
@@ -130,4 +130,39 @@ test("E2E-16 이미지가 없으면 전송 버튼 대신 안내만 보인다", a
   await page.goto("/#ai-analysis");
   await expect(page.getByTestId("ai-send-panel")).toContainText("먼저 여세요");
   await expect(page.getByTestId("ai-prepare")).toHaveCount(0);
+});
+
+
+test("E2E-23 자른 이미지는 자른 영역만 전송하고, 결과 박스는 원본 위치로 되돌려 추가한다", async ({ page }) => {
+  const sent = await mockAi(page);
+  await openEditor(page);
+  await uploadImage(page); // 540×1170
+  await page.getByTestId("tool-crop").click();
+  await dragOnImage(page, { width: 540, height: 1170 }, [200, 500], [560, 1200]); // 오른쪽 아래 → 경계에서 잘림
+  const crop = (await readCrop(page))!;
+  expect(crop.x).toBeGreaterThan(150);
+  expect([crop.x + crop.width, crop.y + crop.height]).toEqual([540, 1170]);
+
+  await page.getByTestId("nav-ai-analysis").click();
+  await page.getByTestId("ai-prepare").click();
+  await expect(page.getByTestId("ai-crop")).toContainText(`자른 영역만 전송 (${crop.width}×${crop.height}px`);
+
+  // 보낸 PNG = 자른 크기, 왼쪽 위 픽셀 = 원본의 (crop.x, crop.y) 픽셀
+  const uploaded = await inspectImage(page, extractPng(sent.prepare[0]), [[0, 0]]);
+  const original = await inspectImage(page, fs.readFileSync(PORTRAIT), [[crop.x, crop.y]]);
+  expect([uploaded.width, uploaded.height]).toEqual([crop.width, crop.height]);
+  expect(uploaded.pixels[0]).toEqual(original.pixels[0]);
+
+  await page.getByTestId("ai-send").click();
+  await page.getByTestId("ai-add").click();
+  await page.getByTestId("nav-image-editor").click();
+  await expect(items(page)).toHaveCount(2);
+  await items(page).first().click();
+  // 첫 결과 box(0.1, 0.2, 0.5, 0.1)는 자른 이미지 기준 → 원본 좌표 = 자르기 시작점 + 비율×자른 크기
+  expect(await readProps(page)).toEqual({
+    x: crop.x + Math.round(0.1 * crop.width),
+    y: crop.y + Math.round(0.2 * crop.height),
+    w: Math.round(0.5 * crop.width),
+    h: Math.round(0.1 * crop.height),
+  });
 });

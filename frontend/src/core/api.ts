@@ -37,7 +37,7 @@ export async function saveExport(params: {
   originalName: string;
   edited: Blob;
   editedName: string;
-  meta: { ticket?: string; note?: string; annotations: unknown[] };
+  meta: { ticket?: string; note?: string; annotations: unknown[]; crop?: { x: number; y: number; width: number; height: number } | null };
 }): Promise<ExportResult> {
   const form = new FormData();
   form.append("original", params.original, params.originalName || "original");

@@ -16,7 +16,8 @@ export type AnnotationKind =
   | "mask"
   | "mosaic";
 
-export type Tool = "select" | AnnotationKind;
+/** crop은 표시를 만들지 않고 출력 영역만 정한다 */
+export type Tool = "select" | "crop" | AnnotationKind;
 
 export interface Annotation {
   id: string;
