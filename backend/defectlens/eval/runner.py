@@ -53,8 +53,19 @@ def run_eval(dataset: Path, provider: AIProvider, *, allow_external: bool, thres
     manifest = load_manifest(dataset)
     scores: list[CaseScore] = []
     rows: list[dict[str, Any]] = []
+    usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": None}
     for case in manifest["cases"]:
+        if hasattr(provider, "last_usage"):
+            provider.last_usage = None  # 실패한 호출의 사용량을 이전 값으로 잘못 세지 않게
         s = _score_one(dataset, case, provider, allow_external, threshold)
+        u = getattr(provider, "last_usage", None)
+        if u is not None:
+            usage["calls"] += 1
+            usage["input_tokens"] += u.input_tokens
+            usage["output_tokens"] += u.output_tokens
+            c = u.cost_usd()
+            if c is not None:
+                usage["cost_usd"] = (usage["cost_usd"] or 0.0) + c
         scores.append(s)
         rows.append({"defect": case["defect"], **s.__dict__})
     by_defect: dict[str, Any] = {}
@@ -64,6 +75,9 @@ def run_eval(dataset: Path, provider: AIProvider, *, allow_external: bool, thres
         "report_version": "1",
         "run_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "provider": provider.name,
+        "model": getattr(provider, "model", None),
+        "effort": getattr(provider, "effort", None),
+        "usage": usage,
         "external": provider.external,
         "allow_external": allow_external,
         "threshold": threshold,

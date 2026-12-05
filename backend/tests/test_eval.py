@@ -254,3 +254,40 @@ def test_overlap_moves_card_onto_its_pair_only(cols, rows):
             prev_idx, moved = overlap_pair(cards, idx, cols, frac)
             others = [i for i, c in enumerate(cards) if i not in (idx,) and _intersects(c, moved)]
             assert others == [prev_idx], (cols, idx, frac, others)
+
+
+def test_runner_with_anthropic_provider_pixel_round_trip_and_usage(dataset):
+    """실제 제공자 코드 경로(이미지 리사이즈 → 픽셀 응답 → 0~1 변환 → 채점)를 가짜 클라이언트로 끝까지 통과시킨다.
+    가짜 클라이언트는 정답 박스를 '보낸 이미지 기준 정수 픽셀'로 돌려준다. 네트워크 없음."""
+    from types import SimpleNamespace
+
+    from defectlens.ai.anthropic_provider import AnthropicProvider, resized_size
+
+    cases = iter(load_manifest(dataset)["cases"])
+
+    class Client:
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **params):
+            case = next(cases)
+            sw, sh = resized_size(case["width"], case["height"])
+            assert f"img-1 ({sw}×{sh}px)" in params["messages"][0]["content"][-1]["text"]
+            findings = [
+                {"image_id": "img-1", "status": "found", "label": case["defect"], "reason": "", "confidence": 1.0,
+                 "box": {"x": round(g["x"] * sw), "y": round(g["y"] * sh), "width": round(g["width"] * sw), "height": round(g["height"] * sh)}}
+                for g in case["ground_truth"]
+            ] or [{"image_id": "img-1", "status": "not_visible", "label": "없음", "reason": "", "confidence": 1.0, "box": None}]
+            text = json.dumps({"schema_version": "1", "summary": "", "findings": findings})
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)],
+                                   usage=SimpleNamespace(input_tokens=1000, output_tokens=100))
+
+    rep = run_eval(dataset, AnthropicProvider(Client(), model="claude-haiku-5-5", effort="low"), allow_external=True)
+    s = rep["summary"]
+    assert s["errors"] == 0 and s["detection_rate"] == 1.0 and s["mean_iou"] > 0.95
+    assert s["negative_accuracy"] == 1.0
+    n = s["cases"]
+    assert rep["model"] == "claude-haiku-5-5" and rep["usage"]["calls"] == n
+    assert rep["usage"]["input_tokens"] == 1000 * n
+    md = to_markdown(rep)
+    assert "claude-haiku-5-5" in md and "청구액 아님" in md

@@ -23,8 +23,14 @@ def to_markdown(rep: dict[str, Any]) -> str:
         f"- 제공자: `{rep['provider']}` (외부 전송: {'예' if rep['external'] else '아니오'}, 허용 플래그: {'켜짐' if rep['allow_external'] else '꺼짐'})",
         f"- 데이터셋: 합성 {ds['cases']}건 · seed {ds['seed']} · manifest `{ds['manifest_sha256'][:12]}` · {ds['generator']}",
         f"- 탐지 기준: IoU ≥ {rep['threshold']}",
-        "",
     ]
+    if rep.get("model"):
+        lines.append(f"- 모델: `{rep['model']}` · effort `{rep.get('effort')}`")
+    u = rep.get("usage") or {}
+    if u.get("calls"):
+        cost = "단가표에 없음" if u.get("cost_usd") is None else f"약 ${u['cost_usd']:.4f} (공개 단가로 계산한 추정, 청구액 아님)"
+        lines.append(f"- 사용량: 응답 {u['calls']}건 · 입력 {u['input_tokens']:,} / 출력 {u['output_tokens']:,} 토큰 · {cost}")
+    lines.append("")
     if s["measured"] == 0:
         top = max(s["error_messages"].items(), key=lambda kv: kv[1])[0] if s["error_messages"] else "-"
         lines += [f"**측정되지 않음** — {s['cases']}건 모두 채점하지 못했습니다. 주된 이유: {top}", ""]

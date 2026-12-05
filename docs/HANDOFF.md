@@ -1,25 +1,26 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-05 (10차) · Step 1~7 main 병합 · 작업 브랜치 `feat/custom-ignore` → 그 위 `feat/crop` (둘 다 main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-06 · main = a593190(Step 1~7 + 무시 영역·자르기 병합 완료) · 작업 브랜치 `feat/anthropic-provider`(main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-Phase 2 Step 1~7 main 병합. **이월 작업 2개 완료**: 무시 영역 직접 지정(`feat/custom-ignore`), 이미지 자르기(`feat/crop`, custom-ignore 위). 전체 테스트 통과(pytest 163 / Vitest 110 / E2E 23). **남은 것: Step 8(유료) 실제 AI 제공자** — 결제·제공자 결정 필요. 변경 내용 = `docs/changes/2026-12-05-custom-ignore.md`, `docs/changes/2026-12-05-crop.md`.
+Step 8 **코드만** 완료: Anthropic 제공자(`backend/defectlens/ai/anthropic_provider.py`, 픽셀 좌표 요청 → 0~1 변환). 가짜 클라이언트로만 검증(pytest 180). **실제 API 호출·IoU 실측은 안 함 — 인증(`ant auth login` 또는 `ANTHROPIC_API_KEY`) + 결제 필요.** 실측 명령은 `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래.
 
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
-git status; git log --oneline -3; git branch           # feat/crop 커밋 이후 변경 없는지
+git status; git log --oneline -3; git branch           # feat/anthropic-provider 커밋 이후 변경 없는지
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 (~1분)
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```
 - venv(`backend\.venv`), `frontend\node_modules`, Playwright Chromium은 설치되어 있음. 없으면 `scripts\setup.ps1`.
-- feat/custom-ignore·feat/crop 병합 확인(crop이 custom-ignore를 포함하므로 crop만 ff 병합하면 둘 다 들어감) → 다음: Step 8(유료, 결정 필요)
+- `feat/anthropic-provider` 병합 여부 결정 → 인증·결제 후 Haiku 5.5로 평가 실측 → 보고서 비용 보고 Sonnet/Opus 비교
 
 ## 3. 다음 작업 (순서대로)
 ### A. 사용자 결정 대기
 - [ ] GitHub 원격 저장소 생성·push 여부 (비공개 권장) → push 시 CI 첫 실행, 결과 확인 필요
 - [ ] (맨 마지막, 8번 때) AI 제공자 선택·API 결제 — 추천: Anthropic(Claude) Python SDK + 구조화 출력, Opus 5.5로 시작해 Sonnet 5.5/Haiku 5.5와 IoU 비교. API는 구독과 별도 종량제 → 소액 충전 + Console 지출 한도
-- [ ] `feat/crop`(custom-ignore 포함) → main 병합 여부
+- [ ] `feat/anthropic-provider` → main 병합 여부
+- [ ] Anthropic 인증(`ant auth login` 권장, 또는 API 키) + Console 월 지출 한도
 - [ ] 실제 앱 스크린샷 2장(정상·결함)으로 비교 모드·무시 영역 직접 확인 (개발자가 하기로 함)
 - [ ] test.ps1 1회 E2E 실패(2026-12-05, 원인 미확인) 재발 여부
 - [ ] 합성 결함 5종(토스트·깨진 이미지·버튼 누락·글자 넘침·카드 겹침)이 QA 관점에서 대표적인지 검토
@@ -42,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → htt
 5. ✅ **AI 결과 → 편집기 + 전송 확인 화면** (2026-12-05) — `frontend/src/modules/ai-analysis/`, E2E는 `/api/ai/*` 응답 가로채기(`e2e/ai-send.spec.ts`)
 6. ✅ **정상·비정상 비교** (2026-12-05) — `frontend/src/modules/compare/`, AI 결함 분석 화면 하단
 7. ✅ **합성 데이터셋 + IoU 평가 도구** (2026-12-05) — `backend/defectlens/eval/`, `python -m defectlens.eval make/run`
-8. **(유료, 맨 마지막) 실제 제공자 1개 연결 + 실측** ← 남은 것 — `PROVIDERS`에 `external=True`로 등록, API Key는 백엔드만
+8. 🟡 **실제 제공자** — 코드 완료(2026-12-06, `ai/anthropic_provider.py`, 가짜 클라이언트 검증만) / **실측 남음(유료)**
 - 이월 항목: ✅ 이미지 자르기, ✅ 무시 영역 직접 지정 (2026-12-05)
 
 ## 4. 작업 규칙 (요약, 전체는 `CLAUDE.md`)

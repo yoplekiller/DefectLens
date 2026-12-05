@@ -38,9 +38,27 @@ class Prompt:
     user: str
 
 
-def build_prompt(req: AnalysisRequest) -> Prompt:
+_RATIO_RULE = "- box 좌표는 이미지 왼쪽 위 기준 0~1 비율(x, y, width, height)입니다. 픽셀 값을 쓰지 않습니다."
+_PIXEL_RULE = (
+    "- box 좌표는 첨부된 이미지 기준 픽셀 정수(x, y, width, height)이며 원점은 왼쪽 위입니다. "
+    "각 이미지 크기는 아래 목록에 있고, 그 크기를 넘지 않습니다."
+)
+_RATIO_EXAMPLE = '"box": {"x": 0.0, "y": 0.0, "width": 0.0, "height": 0.0}'
+_PIXEL_EXAMPLE = '"box": {"x": 0, "y": 0, "width": 0, "height": 0}'
+
+# 비전 모델은 0~1 비율 좌표보다 픽셀 좌표를 더 정확히 낸다(Anthropic 비전 좌표 가이드).
+# 실제 제공자는 이 지시로 픽셀을 받고, 검증 전에 0~1로 바꾼다(anthropic_provider.py).
+SYSTEM_PROMPT_PIXEL = SYSTEM_PROMPT.replace(_RATIO_RULE, _PIXEL_RULE).replace(_RATIO_EXAMPLE, _PIXEL_EXAMPLE)
+assert SYSTEM_PROMPT_PIXEL != SYSTEM_PROMPT and _PIXEL_RULE in SYSTEM_PROMPT_PIXEL and _PIXEL_EXAMPLE in SYSTEM_PROMPT_PIXEL
+
+
+def build_prompt(req: AnalysisRequest, *, sizes: dict[str, tuple[int, int]] | None = None) -> Prompt:
+    """sizes를 주면 픽셀 좌표 모드: 목록에 '보낸 이미지 크기'를 쓰고 픽셀 좌표를 요청한다."""
     issue = req.issue
-    images = "\n".join(f"- {img.image_id} ({img.width}×{img.height}px)" for img in req.images)
+    if sizes is None:
+        images = "\n".join(f"- {img.image_id} ({img.width}×{img.height}px)" for img in req.images)
+    else:
+        images = "\n".join(f"- {img.image_id} ({sizes[img.image_id][0]}×{sizes[img.image_id][1]}px)" for img in req.images)
     steps = "\n".join(f"{i}. {s}" for i, s in enumerate(issue.steps, 1)) or _MISSING
     user = (
         f"첨부 이미지 (첨부 순서와 같음):\n{images}\n\n"
@@ -52,4 +70,4 @@ def build_prompt(req: AnalysisRequest) -> Prompt:
         "</ticket>\n\n"
         "실제 결과에 해당하는 화면 영역을 규칙에 맞춰 JSON으로 표시하세요."
     )
-    return Prompt(system=SYSTEM_PROMPT, user=user)
+    return Prompt(system=SYSTEM_PROMPT if sizes is None else SYSTEM_PROMPT_PIXEL, user=user)
