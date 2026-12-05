@@ -79,7 +79,7 @@ Browser (React+TS+Konva)  ──/api (127.0.0.1, 커스텀 헤더 필수)──�
 ## 테스트 결과 (2026-12-05, 로컬 Windows 11 / Chromium)
 | 스위트 | 결과 |
 |---|---|
-| Backend pytest | **112 passed** |
+| Backend pytest | **137 passed** |
 | Frontend Vitest | **68 passed** |
 | E2E Playwright | **13 passed** (반복 실행: E2E-11 추가 전 10개 × 3회 30/30, E2E-01·12 × 3회 6/6) |
 | TypeScript 타입 검사 | 0 errors |

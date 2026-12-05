@@ -102,7 +102,7 @@ class AnalysisOutcome:
     result: ValidationResult
 
 
-def _check_request(req: AnalysisRequest) -> None:
+def check_request(req: AnalysisRequest) -> None:
     if not req.images:
         raise InvalidAnalysisRequest("분석할 이미지가 없습니다")
     if len(req.images) > MAX_IMAGES:
@@ -124,7 +124,7 @@ def _check_request(req: AnalysisRequest) -> None:
 
 def run_analysis(provider: AIProvider, req: AnalysisRequest, *, allow_external: bool) -> AnalysisOutcome:
     """요청 검증 → (외부면 허용 확인) → 제공자 호출 → 응답 스키마 검증."""
-    _check_request(req)
+    check_request(req)
     if provider.external and not allow_external:
         raise AIUnavailableError(f"외부 AI 전송이 꺼져 있어 {provider.name}에 보내지 않았습니다.")
     raw = provider.analyze(req)
