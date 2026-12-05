@@ -84,6 +84,7 @@ image  = (screen - offset) / scale   (stage.getRelativePointerPosition)
 | export | `frontend/src/modules/export`, `backend/defectlens/export` | 구현 | `exportCanvas()`, `buildEvidenceFilename()`, `POST /api/exports` |
 | security | `backend/defectlens/security` | 구현(파일·요청) | `verify_image()`, `safe_component()`, `safe_join()`, `ClientHeaderGuard` |
 | issue-parser | — | 계획(P2) | `parseTicket(text) -> {title, steps[], expected, actual, unparsed}` 순수 함수 |
+| ai-eval | `backend/defectlens/eval/` | 완료(P2) | 합성 데이터셋·IoU 채점·CLI 보고서 (실측은 실제 제공자 연결 후) |
 | ai-provider | `backend/defectlens/ai/provider.py`, `prompt.py`, `gate.py`(전송 관문), `router.py`(`/api/ai/*`) | 일부(P2): 인터페이스·`none`·프롬프트 ✅, 실제 제공자 계획 | `Provider.analyze(images, issue) -> AnalysisResult` (OpenAI/Anthropic/Gemini/로컬/없음) |
 | defect-analyzer | `backend/defectlens/ai/schema.py`, `frontend/src/modules/ai-analysis/` | 일부(P2) | AI 응답 스키마 검증 ✅ → `Annotation[]`(source=ai) 변환 ✅, 전송 확인 화면 ✅ |
 | evidence-bridge / android-adapter / ios-adapter | — | 계획(P3) | QR 세션, ADB 래퍼 |
