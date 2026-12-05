@@ -85,7 +85,7 @@ image  = (screen - offset) / scale   (stage.getRelativePointerPosition)
 | security | `backend/defectlens/security` | 구현(파일·요청) | `verify_image()`, `safe_component()`, `safe_join()`, `ClientHeaderGuard` |
 | issue-parser | — | 계획(P2) | `parseTicket(text) -> {title, steps[], expected, actual, unparsed}` 순수 함수 |
 | ai-provider | — | 계획(P2) | `Provider.analyze(images, issue) -> AnalysisResult` (OpenAI/Anthropic/Gemini/로컬/없음) |
-| defect-analyzer | — | 계획(P2) | AI 응답 스키마 검증 → `Annotation[]`(source=ai) 변환 |
+| defect-analyzer | `backend/defectlens/ai/schema.py` | 일부(P2) | AI 응답 스키마 검증 ✅ (형식은 모듈 docstring) → `Annotation[]`(source=ai) 변환은 계획 |
 | evidence-bridge / android-adapter / ios-adapter | — | 계획(P3) | QR 세션, ADB 래퍼 |
 | video-editor | — | 계획(P4) | FFmpeg 래퍼 |
 | evidence-manager | — | 계획(P4) | SQLite 인덱스 + 현재 exports 폴더 형식 재사용 |

@@ -5,8 +5,9 @@
 ## [Unreleased] — Phase 2
 ### 추가
 - issue-parser: 티켓 본문 → 제목/재현 절차/기대 결과/실제 결과 자동 나누기(AI 없음, 인식 못한 내용은 `unparsed`로 보존) — `docs/changes/2026-12-05-issue-parser.md`
+- AI 응답 스키마 검증기(백엔드, AI 호출 없음): 상태·좌표·image_id·문자열 검사, 정상 항목만 통과 — `docs/changes/2026-12-05-ai-response-schema.md`
 - "AI 결함 분석" 화면 입력 영역(본문 붙여넣기 + 개별 칸 수정), 모듈 상태 `partial`. AI 분석 버튼은 없음(준비 중)
-- 테스트: Vitest +20(총 68), E2E-12 추가(총 12), E2E-01 갱신
+- 테스트: Vitest +20(총 68), pytest +48(총 92), E2E-12 추가(총 12), E2E-01 갱신
 
 ### 수정 (개발 중 발견)
 - 재현 절차 번호가 1000 이상이면 앞 단계에 붙던 문제 → 자릿수 제한 제거

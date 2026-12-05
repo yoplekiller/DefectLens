@@ -16,7 +16,7 @@
 ## Phase 2 — AI 결함 분석 (다음)
 작업 순서(작은 단위로 검증):
 1. ✅ **issue-parser** (AI 없음, 2026-12-05 완료 — `docs/changes/2026-12-05-issue-parser.md`): Jira 본문 → 제목/재현 절차/기대/실제 결과. 한국어·영어 템플릿, 파싱 실패 항목은 `unparsed`로 남김. 단위 테스트 우선.
-2. **AI 응답 스키마 검증기** (AI 없음): `status ∈ {found, uncertain, not_visible}`, 좌표 0~1·크기 양수·이미지 경계 내, `image_id` 존재, 필수 필드, 길이 제한. 잘못된 응답 픽스처로 테스트.
+2. ✅ **AI 응답 스키마 검증기** (AI 없음, 2026-12-05 완료 — `backend/defectlens/ai/schema.py`): `status ∈ {found, uncertain, not_visible}`, 좌표 0~1·크기 양수·이미지 경계 내, `image_id` 존재, 필수 필드, 길이 제한. 잘못된 응답 픽스처로 테스트.
 3. **Provider Interface** + 첫 제공자 1개 구현(멀티모달), `none` 제공자(기본). API Key는 환경변수/Windows 자격 증명 관리자, 백엔드에서만 사용.
 4. **외부 전송 게이트**: 설정에서 켜야 활성, 매 요청 전 확인(전송될 이미지 미리보기 = 마스킹 적용본), 동일 입력 해시 캐시로 중복 호출 방지, 타임아웃·재시도, 토큰/예상 비용 표시.
 5. AI 결과 → `Annotation(source="ai")` 변환, 우측 패널 '결과 목록'에서 수정·삭제.
