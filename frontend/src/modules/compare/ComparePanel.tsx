@@ -4,6 +4,7 @@ import type { Box } from "../annotation-editor/geometry";
 import { useWorkspace } from "../annotation-editor/WorkspaceContext";
 import type { ImageDoc } from "../image-input/loadImage";
 import { SizeMismatchError, findDiffRegions, statusBarRegion, type DiffResult, type PixelImage } from "./diff";
+import { IgnorePreview } from "./IgnorePreview";
 import { regionsToAnnotations } from "./toAnnotations";
 
 function pixels(doc: ImageDoc): PixelImage {
@@ -33,9 +34,21 @@ export function ComparePanel() {
   const candidates = state.docs.filter((d) => d.id !== target?.id);
   const [baseId, setBaseId] = useState<string>("");
   const [ignoreBar, setIgnoreBar] = useState(true);
-  const [sens, setSens] = useState(1);
+  const [sens, setSensRaw] = useState(1);
+  const setSens = (v: number) => {
+    setSensRaw(v);
+    setResult(null);
+  };
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** 결함 화면(doc id)별 사용자 무시 영역, 원본 픽셀 좌표 */
+  const [ignoreByDoc, setIgnoreByDoc] = useState<Record<string, Box[]>>({});
+  const userIgnores = target ? (ignoreByDoc[target.id] ?? []) : [];
+  const setUserIgnores = (next: Box[]) => {
+    if (!target) return;
+    setIgnoreByDoc({ ...ignoreByDoc, [target.id]: next });
+    setResult(null); // 조건이 바뀌면 이전 결과는 맞지 않으므로 지운다
+  };
 
   const base = candidates.find((d) => d.id === baseId) ?? candidates[0] ?? null;
 
@@ -44,7 +57,7 @@ export function ComparePanel() {
     setError(null);
     setResult(null);
     try {
-      const ignore: Box[] = ignoreBar ? [statusBarRegion(target.width, target.height)] : [];
+      const ignore: Box[] = [...(ignoreBar ? [statusBarRegion(target.width, target.height)] : []), ...userIgnores];
       const diff = findDiffRegions(pixels(base), pixels(target), { threshold: SENSITIVITY[sens].threshold, ignore });
       setResult({ diff, baseId: base.id, targetId: target.id, added: null });
     } catch (e) {
@@ -99,7 +112,15 @@ export function ComparePanel() {
           </div>
           <div className="flex flex-wrap items-center gap-4 text-sm">
             <label className="flex items-center gap-2">
-              <input type="checkbox" data-testid="compare-ignore-bar" checked={ignoreBar} onChange={(e) => setIgnoreBar(e.target.checked)} />
+              <input
+                type="checkbox"
+                data-testid="compare-ignore-bar"
+                checked={ignoreBar}
+                onChange={(e) => {
+                  setIgnoreBar(e.target.checked);
+                  setResult(null);
+                }}
+              />
               상단 상태바(시간·배터리) 무시
             </label>
             <label className="flex items-center gap-2">
@@ -121,6 +142,21 @@ export function ComparePanel() {
               차이 찾기
             </Button>
           </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span data-testid="compare-ignore-count">직접 지정한 무시 영역 {userIgnores.length}개</span>
+            {/* 항상 자리를 차지해 영역 추가 시 미리보기가 밀리지 않게 한다 */}
+            <Button data-testid="compare-ignore-clear" disabled={userIgnores.length === 0} onClick={() => setUserIgnores([])}>
+              무시 영역 모두 지우기
+            </Button>
+          </div>
+          <IgnorePreview
+            doc={target}
+            statusBar={ignoreBar ? statusBarRegion(target.width, target.height) : null}
+            ignores={userIgnores}
+            found={result && result.targetId === target.id ? result.diff.regions : []}
+            onAdd={(b) => setUserIgnores([...userIgnores, b])}
+            onRemove={(i) => setUserIgnores(userIgnores.filter((_, j) => j !== i))}
+          />
         </>
       )}
       {error && (

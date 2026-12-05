@@ -65,3 +65,58 @@ test("E2E-19 이미지가 1장뿐이면 두 장을 열라고 안내한다", asyn
   await expect(page.getByTestId("compare-need-images")).toBeVisible();
   await expect(page.getByTestId("compare-run")).toHaveCount(0);
 });
+
+test("E2E-20 미리보기에서 드래그한 영역은 비교에서 빠지고, 지우면 다시 잡힌다", async ({ page }) => {
+  // 미리보기 전체가 화면 안에 들어오도록(마우스 이벤트는 보이는 영역에서만 동작)
+  await page.setViewportSize({ width: 1280, height: 2000 });
+  await openEditor(page);
+  await uploadImage(page, PORTRAIT);
+  await uploadImage(page, DEFECT);
+  await page.getByTestId("nav-ai-analysis").click();
+  const panel = page.getByTestId("compare-panel");
+  await panel.getByTestId("compare-ignore-bar").uncheck(); // 상태바 기본 무시를 끄고 직접 지정으로만 확인
+
+  await panel.getByTestId("compare-run").click();
+  await expect(panel.getByTestId("compare-count")).toContainText("달라진 영역 2곳");
+  await expect(panel.getByTestId("compare-found-region")).toHaveCount(2);
+
+  // 미리보기 축척 = min(320/540, 520/1170) = 0.444… 시계(440~520, 12~32) → 미리보기 약 (196~231, 5~14)
+  const preview = panel.getByTestId("compare-preview");
+  const box = (await preview.boundingBox())!;
+  const drag = async (from: [number, number], to: [number, number]) => {
+    // 미리보기가 밀리지 않아야 한다(영역 추가 시 위쪽 버튼이 생기며 밀리던 문제의 회귀 확인)
+    expect(await preview.boundingBox()).toEqual(box);
+    await page.mouse.move(box.x + from[0], box.y + from[1]);
+    await page.mouse.down();
+    await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag([190, 2], [236, 20]);
+  await expect(panel.getByTestId("compare-ignore-region")).toHaveCount(1);
+  await expect(panel.getByTestId("compare-ignore-count")).toContainText("1개");
+  await expect(panel.getByTestId("compare-result")).toHaveCount(0); // 조건이 바뀌면 이전 결과는 지움
+
+  await panel.getByTestId("compare-run").click();
+  await expect(panel.getByTestId("compare-count")).toContainText("달라진 영역 1곳");
+
+  // 클릭 수준의 드래그는 영역을 만들지 않음
+  await drag([100, 300], [101, 301]);
+  await expect(panel.getByTestId("compare-ignore-region")).toHaveCount(1);
+
+  // 토스트(100~440, 900~960)도 무시 → 차이 없음
+  await drag([40, 396], [200, 430]);
+  await panel.getByTestId("compare-run").click();
+  await expect(panel.getByTestId("compare-none")).toBeVisible();
+
+  // 시계 무시 영역만 삭제 → 시계만 다시 잡힘
+  await panel.getByTestId("compare-ignore-remove").first().click();
+  await panel.getByTestId("compare-run").click();
+  await expect(panel.getByTestId("compare-count")).toContainText("달라진 영역 1곳");
+  await expect(panel.getByTestId("compare-found-region")).toHaveCount(1);
+  const found = (await panel.getByTestId("compare-found-region").boundingBox())!;
+  expect(found.y - box.y).toBeLessThan(20); // 남은 차이는 화면 맨 위(시계)
+
+  await panel.getByTestId("compare-ignore-clear").click();
+  await expect(panel.getByTestId("compare-ignore-region")).toHaveCount(0);
+  await expect(panel.getByTestId("compare-ignore-clear")).toBeDisabled();
+});

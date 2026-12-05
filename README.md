@@ -80,8 +80,8 @@ Browser (React+TS+Konva)  ──/api (127.0.0.1, 커스텀 헤더 필수)──�
 | 스위트 | 결과 |
 |---|---|
 | Backend pytest | **159 passed** |
-| Frontend Vitest | **91 passed** |
-| E2E Playwright | **19 passed** (E2E-17~19 × 3회 9/9, 반복 실행: E2E-11 추가 전 10개 × 3회 30/30, E2E-01·12 × 3회 6/6) |
+| Frontend Vitest | **97 passed** |
+| E2E Playwright | **20 passed** (전체 × 3회 60/60, E2E-17~19 × 3회 9/9, 반복 실행: E2E-11 추가 전 10개 × 3회 30/30, E2E-01·12 × 3회 6/6) |
 | TypeScript 타입 검사 | 0 errors |
 | 저장소 위생 검사 | passed |
 
