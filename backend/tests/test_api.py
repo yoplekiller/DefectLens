@@ -21,6 +21,7 @@ def test_health_reports_ai_disabled(client):
     body = res.json()
     assert body["status"] == "ok"
     assert body["external_ai_enabled"] is False
+    assert body["ai_provider"] == "none"
 
 
 def test_foreign_host_header_is_rejected(settings):

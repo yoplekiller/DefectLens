@@ -4,7 +4,7 @@
 | 레벨 | 도구 | 위치 | 대상 |
 |---|---|---|---|
 | 단위 | Vitest | `frontend/src/**/*.test.ts` | 좌표 변환, 히스토리, 작업공간, 파일명, 설명 영역 레이아웃, 파일 형식 감지, 티켓 본문 파서(20개) |
-| 단위/API | pytest | `backend/tests` | 파일 검증, 안전 경로, `/api/health`, `/api/exports`, 요청 가드, 커밋 방지 검사, AI 응답 스키마 검증(48개, 뮤테이션 2건 확인) |
+| 단위/API | pytest | `backend/tests` | 파일 검증, 안전 경로, `/api/health`, `/api/exports`, 요청 가드, 커밋 방지 검사, AI 응답 스키마 검증(48개, 뮤테이션 2건 확인), AI 제공자·프롬프트(20개, 뮤테이션 1건 확인) |
 | E2E | Playwright (Chromium) | `frontend/e2e` | 실제 브라우저에서 붙여넣기~저장·복사·로컬 보관 |
 | 정적 | `tsc` | — | 타입 검사 (검사 대상 파일 25개 이상인지 `--listFilesOnly`로 확인함) |
 | 저장소 위생 | `scripts/check_repo_hygiene.py` | CI, pre-commit | 증적 이미지·영상·비밀값 커밋 차단 |
@@ -32,6 +32,7 @@ cd frontend; npm run typecheck; npx vitest run; npx playwright test
 | E2E-09 | 열기·그리기·저장·로컬보관 동안 127.0.0.1 외 요청 0건 | N-SEC-01 | Pass |
 | E2E-10 | 여러 이미지, 이미지별 표시 분리 | F-IMG-01 | Pass |
 | E2E-11 | (회귀) 이미지 밖 클릭/드래그 시에도 표시는 이미지 안에 생성 | 좌표 경계 | Pass — clamp 제거 시 실패(x=-280) 확인 |
+| E2E-13 | 설정 화면에 백엔드의 AI 제공자(none) 표시 | Phase 2 provider | Pass |
 | E2E-12 | 티켓 본문 붙여넣기 → 재현 절차·기대·실제 결과 채움, 메뉴 이동 후 유지, 헤더 없는 본문은 안 채움, 본문 영역 AI 버튼 0개, 외부 요청 0건 | Phase 2 issue-parser | Pass |
 
 E2E-01은 2026-12-05 issue-parser 추가로 확인 대상을 ai-analysis → video-editor로 변경.

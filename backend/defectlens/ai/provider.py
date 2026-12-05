@@ -1,0 +1,132 @@
+"""AI 제공자 인터페이스와 분석 실행 흐름.
+
+제공자는 '원문 텍스트'만 돌려준다. 검증은 항상 여기(run_analysis)에서
+`validate_ai_response`로 하므로, 어떤 제공자를 붙여도 검증을 건너뛸 수 없다.
+
+현재 제공자는 'none'(AI 꺼짐)뿐이다. 외부 제공자를 추가할 때:
+- `external = True`로 두고 PROVIDERS에 등록한다.
+- API Key는 백엔드 환경변수/OS 자격 증명 저장소에서만 읽는다(프론트·로그·파일 금지).
+- 외부 제공자는 allow_external=True일 때만 호출된다(설정에서 켜기 + 요청마다 사용자 확인은 Step 4).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Protocol
+
+from defectlens.ai.schema import ImageRef, ValidationResult, validate_ai_response
+
+MAX_IMAGES = 4
+MAX_ISSUE_CHARS = 4000
+SUPPORTED_MEDIA_TYPES = ("image/png", "image/jpeg", "image/webp")
+_IMAGE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+
+
+class AIUnavailableError(RuntimeError):
+    """AI를 쓸 수 없는 상태(꺼짐, 외부 전송 미허용). 사용자에게 그대로 보여줄 문장을 담는다."""
+
+
+class InvalidAnalysisRequest(ValueError):
+    """제공자를 부르기 전에 걸러낸 잘못된 요청."""
+
+
+@dataclass(frozen=True)
+class AnalysisImage:
+    image_id: str
+    media_type: str
+    data: bytes
+    width: int
+    height: int
+
+
+@dataclass(frozen=True)
+class IssueContext:
+    title: str = ""
+    steps: tuple[str, ...] = ()
+    expected: str = ""
+    actual: str = ""
+
+    def total_chars(self) -> int:
+        return len(self.title) + sum(len(s) for s in self.steps) + len(self.expected) + len(self.actual)
+
+
+@dataclass(frozen=True)
+class AnalysisRequest:
+    images: tuple[AnalysisImage, ...]
+    issue: IssueContext
+
+
+class AIProvider(Protocol):
+    name: str
+    external: bool
+
+    def analyze(self, req: AnalysisRequest) -> str:
+        """요청을 보내고 AI의 원문 텍스트 응답을 돌려준다."""
+        ...
+
+
+class NoneProvider:
+    """기본 제공자: AI 꺼짐. 빈 결과를 돌려주지 않고 거절한다(분석한 척하지 않기 위해)."""
+
+    name = "none"
+    external = False
+
+    def analyze(self, req: AnalysisRequest) -> str:
+        raise AIUnavailableError(
+            "AI 제공자가 꺼져 있습니다(none). 설정에서 AI 제공자를 선택해야 분석할 수 있습니다."
+        )
+
+
+PROVIDERS: dict[str, type] = {"none": NoneProvider}
+
+
+def available_providers() -> list[str]:
+    return sorted(PROVIDERS)
+
+
+def normalize_provider_name(name: str) -> str:
+    key = (name or "").strip().lower()
+    if key not in PROVIDERS:
+        raise ValueError(f"알 수 없는 AI 제공자: {name!r} (사용 가능: {', '.join(available_providers())})")
+    return key
+
+
+def get_provider(name: str) -> AIProvider:
+    return PROVIDERS[normalize_provider_name(name)]()
+
+
+@dataclass
+class AnalysisOutcome:
+    provider: str
+    result: ValidationResult
+
+
+def _check_request(req: AnalysisRequest) -> None:
+    if not req.images:
+        raise InvalidAnalysisRequest("분석할 이미지가 없습니다")
+    if len(req.images) > MAX_IMAGES:
+        raise InvalidAnalysisRequest(f"이미지는 한 번에 최대 {MAX_IMAGES}장입니다 ({len(req.images)}장)")
+    seen: set[str] = set()
+    for img in req.images:
+        if not _IMAGE_ID.match(img.image_id):
+            raise InvalidAnalysisRequest(f"image_id 형식 오류: {img.image_id!r} (영문·숫자·-·_ 32자 이하)")
+        if img.image_id in seen:
+            raise InvalidAnalysisRequest(f"image_id 중복: {img.image_id}")
+        seen.add(img.image_id)
+        if img.media_type not in SUPPORTED_MEDIA_TYPES:
+            raise InvalidAnalysisRequest(f"지원하지 않는 이미지 형식: {img.media_type}")
+        if img.width <= 0 or img.height <= 0:
+            raise InvalidAnalysisRequest(f"{img.image_id}: 이미지 크기가 올바르지 않습니다 ({img.width}×{img.height})")
+    if req.issue.total_chars() > MAX_ISSUE_CHARS:
+        raise InvalidAnalysisRequest(f"티켓 내용이 너무 깁니다 (최대 {MAX_ISSUE_CHARS}자)")
+
+
+def run_analysis(provider: AIProvider, req: AnalysisRequest, *, allow_external: bool) -> AnalysisOutcome:
+    """요청 검증 → (외부면 허용 확인) → 제공자 호출 → 응답 스키마 검증."""
+    _check_request(req)
+    if provider.external and not allow_external:
+        raise AIUnavailableError(f"외부 AI 전송이 꺼져 있어 {provider.name}에 보내지 않았습니다.")
+    raw = provider.analyze(req)
+    images = {img.image_id: ImageRef(img.width, img.height) for img in req.images}
+    return AnalysisOutcome(provider=provider.name, result=validate_ai_response(raw, images))

@@ -3,6 +3,7 @@ export interface Health {
   status: string;
   version: string;
   external_ai_enabled: boolean;
+  ai_provider: string;
   data_dir: string;
   max_upload_mb: number;
 }

@@ -274,3 +274,9 @@ test("E2E-12 티켓 본문을 붙여넣으면 재현 절차·기대·실제 결�
   await expect(page.getByTestId("ai-analysis-page").getByRole("button", { name: /AI/ })).toHaveCount(0);
   expect(external).toEqual([]);
 });
+
+test("E2E-13 설정 화면은 백엔드가 알려준 AI 제공자(none)를 그대로 보여준다", async ({ page }) => {
+  await page.goto("/#settings");
+  await expect(page.getByTestId("ai-provider")).toContainText("없음 (none)");
+  await expect(page.getByTestId("ai-provider")).toContainText("아직 연결되지 않았습니다");
+});

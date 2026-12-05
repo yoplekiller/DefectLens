@@ -1,26 +1,25 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-05 (3차) · issue-parser는 main 병합 완료 · 작업 브랜치 `feat/ai-response-schema` (main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-05 (4차) · issue-parser·스키마 검증기는 main 병합 완료 · 작업 브랜치 `feat/ai-provider` (main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-Phase 2 Step 1 issue-parser(main 병합), **Step 2 AI 응답 스키마 검증기 완료**(브랜치 `feat/ai-response-schema`). 전체 테스트 통과(pytest 92 / Vitest 68 / E2E 12). **다음은 Step 3: Provider Interface + `none` 제공자** — 실제 제공자 구현 전에 AI 제공자 선택 필요. 변경 내용 = `docs/changes/2026-12-05-ai-response-schema.md`.
+Phase 2 Step 1·2 main 병합. **Step 3 일부(제공자 인터페이스 + `none` + 공통 프롬프트) 완료**(브랜치 `feat/ai-provider`). 전체 테스트 통과(pytest 112 / Vitest 68 / E2E 13). **다음은 실제 AI 제공자 1개 연결(사용자 선택 대기) 또는 Step 4 외부 전송 관문.** 변경 내용 = `docs/changes/2026-12-05-ai-provider-none.md`.
 
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
-git status; git log --oneline -3; git branch           # feat/ai-response-schema 커밋 이후 변경 없는지
+git status; git log --oneline -3; git branch           # feat/ai-provider 커밋 이후 변경 없는지
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 (~1분)
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```
 - venv(`backend\.venv`), `frontend\node_modules`, Playwright Chromium은 설치되어 있음. 없으면 `scripts\setup.ps1`.
-- feat/ai-response-schema를 main에 병합할지 먼저 확인 → 다음 작업은 새 브랜치: `git checkout -b feat/ai-provider`
+- feat/ai-provider를 main에 병합할지 먼저 확인 → 다음 작업은 새 브랜치(예: `feat/provider-anthropic` 또는 `feat/send-gate`)
 
 ## 3. 다음 작업 (순서대로)
 ### A. 사용자 결정 대기
 - [ ] GitHub 원격 저장소 생성·push 여부 (비공개 권장) → push 시 CI 첫 실행, 결과 확인 필요
-- [ ] **Phase 2 첫 AI 제공자 선택 (Anthropic / OpenAI / Gemini 중 1개) — 이제 필요** (Interface·`none` 제공자는 선택 없이 먼저 가능)
-- [ ] `feat/ai-response-schema` → main 병합 여부
-- [ ] 응답 처리 규칙 표(changes/2026-12-05-ai-response-schema.md) 검토 — 특히 이미지 밖 좌표 '보정 없이 거부'
+- [ ] **Phase 2 첫 AI 제공자 선택** — 추천: Anthropic(Claude) Python SDK + 구조화 출력, 모델은 Opus 5.5로 시작해 IoU 측정 후 Sonnet 5.5/Haiku 5.5와 비교 (근거는 대화 기록·AI_USAGE)
+- [ ] `feat/ai-provider` → main 병합 여부
 
 ### B. 사용자 수동 검증 (README "사용자 수동 검증 항목")
 - [ ] Ctrl+C → 실제 Jira에 이미지로 붙는지
@@ -35,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → htt
 1. ✅ **issue-parser** (2026-12-05 완료) — `frontend/src/modules/issue-parser/parseTicket.ts`, 화면 `pages/AiAnalysisPage.tsx`, 모듈 상태 `partial`
    - 지원/미지원 범위와 검증 내역은 `docs/changes/2026-12-05-issue-parser.md`
 2. ✅ **AI 응답 스키마 검증기** (2026-12-05 완료) — `backend/defectlens/ai/schema.py`, 규칙 표는 changes 문서
-3. **Provider Interface + `none` 제공자 + 실제 제공자 1개** ← 다음 여기서 시작 (Interface·`none`부터, 응답은 `validate_ai_response`로 검증)
+3. ✅ 인터페이스 + `none` + 프롬프트 (2026-12-05) / ⏳ **실제 제공자 1개** ← 다음 (제공자 선택 후, `PROVIDERS`에 `external=True`로 등록, API Key는 백엔드만)
 4. 외부 전송 관문(기본 꺼짐, 매번 확인, 중복 호출 방지, 비용 표시)
 5. AI 결과 → `Annotation(source="ai")` → 기존 편집기로 수정
 6. 정상·비정상 비교 / 7. 합성 데이터셋으로 IoU 측정

@@ -36,6 +36,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8765
     external_ai_enabled: bool = False
+    ai_provider: str = "none"
     allowed_hosts: tuple[str, ...] = LOCAL_HOSTS
     frontend_dist: Path | None = field(default_factory=_default_frontend_dist)
 
@@ -44,6 +45,7 @@ class Settings:
         data_dir = os.environ.get("DEFECTLENS_DATA_DIR")
         max_mb = os.environ.get("DEFECTLENS_MAX_UPLOAD_MB")
         port = os.environ.get("DEFECTLENS_PORT")
+        provider = os.environ.get("DEFECTLENS_AI_PROVIDER")
         kwargs: dict = {}
         if data_dir:
             kwargs["data_dir"] = Path(data_dir)
@@ -51,4 +53,9 @@ class Settings:
             kwargs["max_upload_bytes"] = int(max_mb) * 1024 * 1024
         if port:
             kwargs["port"] = int(port)
+        if provider:
+            # 오타는 조용히 'none'으로 넘기지 않고 시작 시점에 실패시킨다
+            from defectlens.ai.provider import normalize_provider_name
+
+            kwargs["ai_provider"] = normalize_provider_name(provider)
         return cls(**kwargs)

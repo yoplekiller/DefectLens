@@ -156,6 +156,10 @@ export function SettingsPage({ theme, setTheme, health }: { theme: ThemePref; se
           외부 AI 전송: <strong>비활성</strong>
           {health && !health.external_ai_enabled ? " (백엔드 확인됨)" : ""}. AI 결함 분석과 API Key 관리는 Phase 2에서 추가되며, 추가 후에도 기본값은 꺼짐이고 전송 전마다 확인을 받습니다.
         </p>
+        <p className="mt-1 text-sm text-slate-700 dark:text-slate-300" data-testid="ai-provider">
+          AI 제공자: <strong>{health ? (health.ai_provider === "none" ? "없음 (none)" : health.ai_provider) : "확인 불가 (백엔드 미연결)"}</strong>
+          {health?.ai_provider === "none" && " — 실제 AI 제공자는 아직 연결되지 않았습니다."}
+        </p>
       </section>
     </div>
   );
