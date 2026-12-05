@@ -5,6 +5,13 @@
 ## 1. 지금 상태 한 줄
 Step 8 **코드만** 완료: Anthropic 제공자(`backend/defectlens/ai/anthropic_provider.py`, 픽셀 좌표 요청 → 0~1 변환). 가짜 클라이언트로만 검증(pytest 180). **실제 API 호출·IoU 실측은 안 함 — 인증(`ant auth login` 또는 `ANTHROPIC_API_KEY`) + 결제 필요.** 실측 명령은 `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래.
 
+### 다음 세션(2026-12-07) 여기서부터
+1. 5분 체크(아래) — 브랜치 `feat/anthropic-provider`, 커밋 `ff3081e` 이후 변경 없는지, `test.ps1` ALL PASSED
+2. 사용자 결정: `feat/anthropic-provider` → main 병합 여부
+3. 사용자 작업: `ant auth login`(또는 `ANTHROPIC_API_KEY`) + 결제 + Console 월 지출 한도
+4. 인증 확인 후 Haiku 5.5로 평가 실측(명령: `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래) → 보고서 토큰·비용 보고 Sonnet/Opus 비교 여부 결정
+5. 실측 결과로 changes·AI_USAGE·README 수치 갱신(측정한 값만)
+
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
