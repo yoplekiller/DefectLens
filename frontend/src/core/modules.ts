@@ -18,11 +18,10 @@ export const MODULES: ModuleInfo[] = [
   {
     id: "ai-analysis",
     label: "AI 결함 분석",
-    status: "planned",
+    status: "partial",
     phase: 2,
-    summary: "티켓 내용 + 스크린샷으로 결함 영역 표시 초안 생성",
+    summary: "티켓 본문 자동 나누기 제공 중 · AI 결함 영역 표시는 준비 중",
     planned: [
-      "Jira 티켓 본문 붙여넣기 및 재현 절차/기대 결과/실제 결과 자동 파싱",
       "멀티모달 AI에 구조화 JSON(정규화 좌표) 응답 요청, 스키마·좌표 검증",
       "found / uncertain / not_visible 상태 처리 (억지 표시 금지)",
       "AI가 만든 표시 객체를 수동 객체와 동일하게 편집",

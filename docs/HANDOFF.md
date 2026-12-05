@@ -1,41 +1,41 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-05 · 마지막 커밋 `9f8868a` (main) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-05 (2차) · 작업 브랜치 `feat/issue-parser` (main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-Phase 1(이미지 편집 MVP) 완료·커밋됨. 전체 테스트 통과(pytest 44 / Vitest 48 / E2E 11). **다음은 Phase 2 Step 1: issue-parser.**
+Phase 2 Step 1 **issue-parser 완료**(브랜치 `feat/issue-parser`에 커밋, main 병합은 사용자 확인 후). 전체 테스트 통과(pytest 44 / Vitest 68 / E2E 12). **다음은 Phase 2 Step 2: AI 응답 스키마 검증기.** 변경 내용 = `docs/changes/2026-12-05-issue-parser.md`.
 
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
-git status; git log --oneline -3                       # 9f8868a 이후 변경 없는지
+git status; git log --oneline -3; git branch           # feat/issue-parser 커밋 이후 변경 없는지
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 (~1분)
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```
 - venv(`backend\.venv`), `frontend\node_modules`, Playwright Chromium은 설치되어 있음. 없으면 `scripts\setup.ps1`.
-- 새 작업은 브랜치에서: `git checkout -b feat/issue-parser`
+- feat/issue-parser를 main에 병합할지 먼저 확인 → 다음 작업은 새 브랜치: `git checkout -b feat/ai-response-schema`
 
 ## 3. 다음 작업 (순서대로)
 ### A. 사용자 결정 대기
 - [ ] GitHub 원격 저장소 생성·push 여부 (비공개 권장) → push 시 CI 첫 실행, 결과 확인 필요
 - [ ] Phase 2 첫 AI 제공자 선택 (Anthropic / OpenAI / Gemini 중 1개) — Step 3 전까지만 정하면 됨
+- [ ] `feat/issue-parser` → main 병합 여부
 
 ### B. 사용자 수동 검증 (README "사용자 수동 검증 항목")
 - [ ] Ctrl+C → 실제 Jira에 이미지로 붙는지
 - [ ] 고해상도 실기기 스크린샷 열기 속도·선명도
 - [ ] 박스 크기 핸들 / 화살표 끝점 드래그 조작감
 - [ ] 모자이크로 가린 글자 판독 불가 여부
-- [ ] 1366×768 화면, 다크 모드 가독성
+- [ ] 1366×768 화면, 다크 모드 가독성 (AI 결함 분석 화면 포함 — 육안 점검 안 함)
+- [ ] 실제 Jira 티켓 본문(팀 템플릿) 붙여넣기 → "본문에서 칸 채우기" 결과가 맞는지 (표 형식 템플릿은 미지원)
 - 결과는 `docs/AI_USAGE.md` "개발자 검토·수동 검증" 칸에 기록 (지금은 "아직 기록 없음")
 
 ### C. Phase 2 구현 순서 (`docs/ROADMAP.md`)
-1. **issue-parser** ← 내일 여기서 시작
-   - 위치(예정): `frontend/src/modules/issue-parser/parseTicket.ts` (순수 함수, AI 없음)
-   - 출력: `{ title?, steps: string[], expected?, actual?, unparsed: string }`
-   - 입력 예: Jira 본문 붙여넣기 — `재현 절차/Steps to Reproduce`, `기대 결과/Expected`, `실제 결과/Actual` 헤더, 번호 목록(`1.` `1)` `-`), 헤더 없는 본문
-   - 테스트 먼저(Vitest): 한국어/영어 헤더, 순서 바뀜, 헤더 누락 → `unparsed`, 빈 입력, 매우 긴 입력
-   - UI: 사이드바 "AI 결함 분석" 화면 좌측 입력 영역(개별 입력 + 본문 통째 붙여넣기 → 자동 채움). `core/modules.ts`의 `ai-analysis` 상태를 `partial`로 바꾸고 아직 없는 AI 분석 버튼은 만들지 않음
-2. AI 응답 스키마 검증기 (AI 없음, 잘못된 응답 픽스처로 테스트)
+1. ✅ **issue-parser** (2026-12-05 완료) — `frontend/src/modules/issue-parser/parseTicket.ts`, 화면 `pages/AiAnalysisPage.tsx`, 모듈 상태 `partial`
+   - 지원/미지원 범위와 검증 내역은 `docs/changes/2026-12-05-issue-parser.md`
+2. **AI 응답 스키마 검증기** ← 다음 여기서 시작 (AI 없음, 잘못된 응답 픽스처로 테스트 먼저)
+   - 검사: `status ∈ {found, uncertain, not_visible}`, 좌표 0~1·폭/높이 양수·경계 내, `image_id` 존재, 필수 필드, 문자열 길이 제한
+   - found가 아닌데 좌표가 있거나, found인데 좌표가 없는 경우 처리 규칙도 테스트로 정할 것
 3. Provider Interface + `none` 제공자 + 실제 제공자 1개
 4. 외부 전송 관문(기본 꺼짐, 매번 확인, 중복 호출 방지, 비용 표시)
 5. AI 결과 → `Annotation(source="ai")` → 기존 편집기로 수정

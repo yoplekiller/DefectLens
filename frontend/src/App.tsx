@@ -3,6 +3,7 @@ import { fetchHealth, type Health } from "./core/api";
 import { MODULES, type ModuleInfo } from "./core/modules";
 import { useTheme } from "./core/theme";
 import { WorkspaceProvider } from "./modules/annotation-editor/WorkspaceContext";
+import { AiAnalysisPage } from "./pages/AiAnalysisPage";
 import { ImageEditorPage } from "./pages/ImageEditorPage";
 import { HomePage, PlannedPage, SettingsPage, StatusBadge } from "./pages/OtherPages";
 
@@ -79,6 +80,8 @@ export default function App() {
             <ImageEditorPage health={health} />
           ) : page === "home" ? (
             <HomePage onNavigate={setPage} health={health} />
+          ) : page === "ai-analysis" ? (
+            <AiAnalysisPage />
           ) : page === "settings" ? (
             <SettingsPage theme={theme} setTheme={setTheme} health={health} />
           ) : (

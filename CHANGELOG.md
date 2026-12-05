@@ -2,6 +2,15 @@
 
 형식: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/), 버전: SemVer.
 
+## [Unreleased] — Phase 2
+### 추가
+- issue-parser: 티켓 본문 → 제목/재현 절차/기대 결과/실제 결과 자동 나누기(AI 없음, 인식 못한 내용은 `unparsed`로 보존) — `docs/changes/2026-12-05-issue-parser.md`
+- "AI 결함 분석" 화면 입력 영역(본문 붙여넣기 + 개별 칸 수정), 모듈 상태 `partial`. AI 분석 버튼은 없음(준비 중)
+- 테스트: Vitest +20(총 68), E2E-12 추가(총 12), E2E-01 갱신
+
+### 수정 (개발 중 발견)
+- 재현 절차 번호가 1000 이상이면 앞 단계에 붙던 문제 → 자릿수 제한 제거
+
 ## [0.1.0] — 2026-12-05 — Phase 1 MVP
 ### 추가
 - 이미지 열기: 붙여넣기·드래그 앤 드롭·파일 선택, 여러 장, 매직바이트 형식 검증, SHA-256 계산

@@ -21,11 +21,11 @@ const close = (a: number[], b: number[], tol = 12) => a.every((v, i) => Math.abs
 
 test("E2E-01 미구현 모듈은 '준비 중'으로 표시되고 동작하는 척하지 않는다", async ({ page }) => {
   await page.goto("/#home");
-  for (const id of ["ai-analysis", "evidence-bridge", "video-editor", "evidence-manager"]) {
+  for (const id of ["evidence-bridge", "video-editor", "evidence-manager"]) {
     await expect(page.getByTestId(`nav-${id}`)).toContainText("준비 중");
   }
   await expect(page.getByTestId("nav-image-editor")).not.toContainText("준비 중");
-  await page.getByTestId("nav-ai-analysis").click();
+  await page.getByTestId("nav-video-editor").click();
   const planned = page.getByTestId("planned-page");
   await expect(planned).toContainText("아직 구현되지 않았습니다");
   await expect(planned.getByRole("button")).toHaveCount(0);
@@ -234,4 +234,43 @@ test("E2E-11 (회귀) 이미지 바깥을 클릭/드래그해도 표시는 이�
   await items(page).nth(1).click();
   const arrow = await readProps(page);
   expect(arrow.x).toBe(0);
+});
+test("E2E-12 티켓 본문을 붙여넣으면 재현 절차·기대·실제 결과로 나뉘고, AI 버튼·외부 요청은 없다", async ({ page }) => {
+  const external: string[] = [];
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (!["127.0.0.1", "localhost"].includes(u.hostname) && !["data:", "blob:"].includes(u.protocol)) external.push(r.url());
+  });
+  await page.goto("/#home");
+  await expect(page.getByTestId("nav-ai-analysis")).not.toContainText("준비 중");
+  await page.getByTestId("nav-ai-analysis").click();
+  const body = page.getByTestId("ticket-body");
+  await body.fill(
+    ["PROJ-123 로그인 오류", "h3. 재현 절차", "# 앱 실행", "# 로그인 버튼 탭", "환경: iOS 17.2", "*기대 결과*", "메인 화면 이동", "실제 결과: 흰 화면"].join("\n"),
+  );
+  await page.getByTestId("parse-ticket").click();
+  await expect(page.getByTestId("field-steps")).toHaveValue("앱 실행\n로그인 버튼 탭");
+  await expect(page.getByTestId("field-expected")).toHaveValue("메인 화면 이동");
+  await expect(page.getByTestId("field-actual")).toHaveValue("흰 화면");
+  await expect(page.getByTestId("field-unparsed")).toHaveValue("PROJ-123 로그인 오류\n환경: iOS 17.2");
+  await expect(page.getByTestId("parse-message")).toContainText("재현 절차 2단계");
+
+  // 사용자가 고친 값은 다른 메뉴에 갔다 와도 남는다
+  await page.getByTestId("field-expected").fill("메인 화면으로 이동해야 함");
+  await page.getByTestId("nav-image-editor").click();
+  await page.getByTestId("nav-ai-analysis").click();
+  await expect(page.getByTestId("field-expected")).toHaveValue("메인 화면으로 이동해야 함");
+
+  // 헤더 없는 본문은 추측해서 채우지 않는다
+  await body.fill("로그인하면 흰 화면이 나옵니다");
+  await page.getByTestId("parse-ticket").click();
+  await expect(page.getByTestId("parse-message")).toContainText("아무 칸도 채우지 않았습니다");
+  await expect(page.getByTestId("field-steps")).toHaveValue("");
+  await expect(page.getByTestId("field-unparsed")).toHaveValue("로그인하면 흰 화면이 나옵니다");
+
+  // 아직 없는 AI 분석은 버튼 없이 '준비 중'으로만 안내
+  await expect(page.getByTestId("ai-planned-note")).toContainText("준비 중");
+  // (사이드바 메뉴 "AI 결함 분석"은 제외하고 화면 본문만 검사)
+  await expect(page.getByTestId("ai-analysis-page").getByRole("button", { name: /AI/ })).toHaveCount(0);
+  expect(external).toEqual([]);
 });
