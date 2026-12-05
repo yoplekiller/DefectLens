@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
 import { Button, SectionTitle } from "../components/ui";
+import { AiSendPanel } from "../modules/ai-analysis/AiSendPanel";
 import { hasParsedFields, parseTicket } from "../modules/issue-parser/parseTicket";
 
 interface TicketFields {
@@ -89,7 +90,7 @@ export function AiAnalysisPage() {
       <header>
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">AI 결함 분석</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-          지금 제공: 티켓 본문 붙여넣기 → 재현 절차·기대 결과·실제 결과 자동 나누기 (이 PC 안에서만 처리, AI·네트워크 사용 안 함).
+          티켓 본문 붙여넣기 → 재현 절차·기대 결과·실제 결과 자동 나누기는 이 PC 안에서만 처리합니다(AI·네트워크 사용 안 함). AI 분석은 아래에서 보낼 내용을 확인한 뒤에만 전송됩니다.
         </p>
       </header>
 
@@ -150,9 +151,14 @@ export function AiAnalysisPage() {
         </section>
       </div>
 
-      <section className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400" data-testid="ai-planned-note">
-        <strong className="text-slate-800 dark:text-slate-200">AI 분석: 준비 중</strong> — 스크린샷과 위 정보를 AI에 보내 결함 영역 표시 초안을 만드는 기능은 아직 없습니다. 추가되더라도 외부 전송은 기본 꺼짐이며 보낼 때마다 확인을 받습니다.
-      </section>
+      <AiSendPanel
+        issue={{
+          title: fields.title,
+          steps: fields.steps.split("\n").map((l) => l.trim()).filter(Boolean),
+          expected: fields.expected,
+          actual: fields.actual,
+        }}
+      />
     </div>
   );
 }

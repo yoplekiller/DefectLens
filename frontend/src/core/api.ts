@@ -55,3 +55,76 @@ export async function saveExport(params: {
   }
   return (await res.json()) as ExportResult;
 }
+
+// ---------------------------------------------------------------- AI 전송 관문 (/api/ai/*)
+
+export interface AiGateStatus {
+  provider: string;
+  external: boolean;
+  external_enabled: boolean;
+  available: boolean;
+  reason: string | null;
+}
+
+export interface AiPrepareSummary {
+  request_hash: string;
+  provider: string;
+  external: boolean;
+  images: { image_id: string; media_type: string; width: number; height: number; bytes: number; sha256: string }[];
+  prompt_chars: number;
+  /** 제공자가 알려줄 때만 값이 있다. null이면 비용 정보 없음. */
+  estimate: unknown | null;
+  cached: boolean;
+  expires_in_seconds: number;
+}
+
+export interface AiAnalyzeResponse {
+  provider: string;
+  cached: boolean;
+  result: import("../modules/ai-analysis/aiResult").AiValidationResult;
+}
+
+export interface AiIssue {
+  title: string;
+  steps: string[];
+  expected: string;
+  actual: string;
+}
+
+async function failDetail(res: Response, what: string): Promise<never> {
+  let detail = `${res.status}`;
+  try {
+    detail = (await res.json()).detail ?? detail;
+  } catch {
+    /* ignore */
+  }
+  throw new Error(`${what}: ${detail}`);
+}
+
+export async function fetchAiStatus(): Promise<AiGateStatus | null> {
+  try {
+    const res = await fetch("/api/ai/status");
+    return res.ok ? ((await res.json()) as AiGateStatus) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function aiPrepare(images: { id: string; blob: Blob }[], issue: AiIssue): Promise<AiPrepareSummary> {
+  const form = new FormData();
+  for (const img of images) form.append("images", img.blob, `${img.id}.png`);
+  form.append("meta", JSON.stringify({ image_ids: images.map((i) => i.id), issue }));
+  const res = await fetch("/api/ai/prepare", { method: "POST", body: form, headers: CLIENT_HEADER });
+  if (!res.ok) return failDetail(res, "전송 준비 실패");
+  return (await res.json()) as AiPrepareSummary;
+}
+
+export async function aiAnalyze(requestHash: string, refresh = false): Promise<AiAnalyzeResponse> {
+  const res = await fetch("/api/ai/analyze", {
+    method: "POST",
+    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify({ request_hash: requestHash, confirmed: true, refresh }),
+  });
+  if (!res.ok) return failDetail(res, "AI 분석 실패");
+  return (await res.json()) as AiAnalyzeResponse;
+}

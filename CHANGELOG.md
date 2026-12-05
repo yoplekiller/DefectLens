@@ -8,8 +8,9 @@
 - AI 응답 스키마 검증기(백엔드, AI 호출 없음): 상태·좌표·image_id·문자열 검사, 정상 항목만 통과 — `docs/changes/2026-12-05-ai-response-schema.md`
 - AI 제공자 인터페이스 + `none` 제공자(기본, 호출 시 거절) + 공통 프롬프트, `DEFECTLENS_AI_PROVIDER` 설정, health·설정 화면에 제공자 표시 — `docs/changes/2026-12-05-ai-provider-none.md`
 - 외부 AI 전송 관문(백엔드): prepare→확인된 지문만 analyze, 기본 꺼짐, 성공 결과 캐시·동시 호출 1회, `/api/ai/*` API — `docs/changes/2026-12-05-send-gate.md`
+- AI 결과 → 편집 가능한 표시(source=ai) 변환, 전송 확인 화면(마스킹·모자이크 적용본만 전송, 취소 가능), 결과 목록 — `docs/changes/2026-12-05-ai-to-annotation.md`
 - "AI 결함 분석" 화면 입력 영역(본문 붙여넣기 + 개별 칸 수정), 모듈 상태 `partial`. AI 분석 버튼은 없음(준비 중)
-- 테스트: Vitest +20(총 68), pytest +93(총 137), E2E-12·13 추가(총 13), E2E-01 갱신
+- 테스트: Vitest +28(총 76), pytest +93(총 137), E2E-12~16 추가(총 16), E2E-01 갱신
 
 ### 수정 (개발 중 발견)
 - 재현 절차 번호가 1000 이상이면 앞 단계에 붙던 문제 → 자릿수 제한 제거

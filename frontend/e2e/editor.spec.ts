@@ -268,8 +268,9 @@ test("E2E-12 티켓 본문을 붙여넣으면 재현 절차·기대·실제 결�
   await expect(page.getByTestId("field-steps")).toHaveValue("");
   await expect(page.getByTestId("field-unparsed")).toHaveValue("로그인하면 흰 화면이 나옵니다");
 
-  // 아직 없는 AI 분석은 버튼 없이 '준비 중'으로만 안내
-  await expect(page.getByTestId("ai-planned-note")).toContainText("준비 중");
+  // AI 제공자가 none이면 전송 버튼 없이 이유만 안내 (실제 백엔드 상태 그대로)
+  await expect(page.getByTestId("ai-unavailable")).toContainText("AI 제공자가 없습니다 (none)");
+  await expect(page.getByTestId("ai-prepare")).toHaveCount(0);
   // (사이드바 메뉴 "AI 결함 분석"은 제외하고 화면 본문만 검사)
   await expect(page.getByTestId("ai-analysis-page").getByRole("button", { name: /AI/ })).toHaveCount(0);
   expect(external).toEqual([]);

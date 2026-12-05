@@ -1,32 +1,33 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-05 (5차) · Step 1~3 main 병합 완료 · 작업 브랜치 `feat/send-gate` (main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-05 (6차) · Step 1~4 main 병합 완료 · 작업 브랜치 `feat/ai-to-annotation` (main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-Phase 2 Step 1~3 main 병합. **Step 4 외부 전송 관문(백엔드) 완료**(브랜치 `feat/send-gate`). 전체 테스트 통과(pytest 137 / Vitest 68 / E2E 13). **다음은 Step 5: AI 결과 → 편집기 표시 + 전송 확인 화면(가짜 제공자로 검증).** 유료 실제 제공자는 맨 뒤(8번). 변경 내용 = `docs/changes/2026-12-05-send-gate.md`.
+Phase 2 Step 1~4 main 병합. **Step 5 AI 결과 → 편집기 + 전송 확인 화면 완료**(브랜치 `feat/ai-to-annotation`). 전체 테스트 통과(pytest 137 / Vitest 76 / E2E 16). **다음은 Step 6 정상·비정상 비교 또는 Step 7 IoU 평가 도구**(둘 다 유료 API 없이 가능). 유료 실제 제공자는 맨 뒤(8번). 변경 내용 = `docs/changes/2026-12-05-ai-to-annotation.md`.
 
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
-git status; git log --oneline -3; git branch           # feat/send-gate 커밋 이후 변경 없는지
+git status; git log --oneline -3; git branch           # feat/ai-to-annotation 커밋 이후 변경 없는지
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 (~1분)
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```
 - venv(`backend\.venv`), `frontend\node_modules`, Playwright Chromium은 설치되어 있음. 없으면 `scripts\setup.ps1`.
-- feat/send-gate를 main에 병합할지 먼저 확인 → 다음 작업은 새 브랜치 `feat/ai-to-annotation`
+- feat/ai-to-annotation을 main에 병합할지 먼저 확인 → 다음 작업은 새 브랜치 (`feat/iou-eval` 또는 `feat/compare-mode`)
 
 ## 3. 다음 작업 (순서대로)
 ### A. 사용자 결정 대기
 - [ ] GitHub 원격 저장소 생성·push 여부 (비공개 권장) → push 시 CI 첫 실행, 결과 확인 필요
 - [ ] (맨 마지막, 8번 때) AI 제공자 선택·API 결제 — 추천: Anthropic(Claude) Python SDK + 구조화 출력, Opus 5.5로 시작해 Sonnet 5.5/Haiku 5.5와 IoU 비교. API는 구독과 별도 종량제 → 소액 충전 + Console 지출 한도
-- [ ] `feat/send-gate` → main 병합 여부
+- [ ] `feat/ai-to-annotation` → main 병합 여부
+- [ ] Step 6(정상·비정상 비교)과 Step 7(IoU 평가 도구) 중 무엇을 먼저 할지 — 추천: 7(8번 실측의 준비물)
 
 ### B. 사용자 수동 검증 (README "사용자 수동 검증 항목")
 - [ ] Ctrl+C → 실제 Jira에 이미지로 붙는지
 - [ ] 고해상도 실기기 스크린샷 열기 속도·선명도
 - [ ] 박스 크기 핸들 / 화살표 끝점 드래그 조작감
 - [ ] 모자이크로 가린 글자 판독 불가 여부
-- [ ] 1366×768 화면, 다크 모드 가독성 (AI 결함 분석 화면 포함 — 육안 점검 안 함)
+- [ ] 1366×768 화면, 다크 모드 가독성 (AI 결함 분석 화면·전송 확인 화면 포함 — 육안 점검 안 함)
 - [ ] 실제 Jira 티켓 본문(팀 템플릿) 붙여넣기 → "본문에서 칸 채우기" 결과가 맞는지 (표 형식 템플릿은 미지원)
 - 결과는 `docs/AI_USAGE.md` "개발자 검토·수동 검증" 칸에 기록 (지금은 "아직 기록 없음")
 
@@ -36,11 +37,8 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → htt
 2. ✅ **AI 응답 스키마 검증기** (2026-12-05 완료) — `backend/defectlens/ai/schema.py`, 규칙 표는 changes 문서
 3. ✅ 인터페이스 + `none` + 프롬프트 (2026-12-05)
 4. ✅ **외부 전송 관문(백엔드)** (2026-12-05) — `ai/gate.py`, `/api/ai/prepare`→`/api/ai/analyze`(확인된 지문만)
-5. **AI 결과 → `Annotation(source="ai")` → 기존 편집기로 수정 + 전송 확인 화면** ← 다음 여기서 시작
-   - 정규화 좌표 → 픽셀(`geometry.fromNormalized`), found/uncertain 구분 표시, not_visible은 목록에만
-   - 확인 화면: prepare 요약(이미지·해시·비용 null 표시) → 확인 → analyze. 보낼 이미지는 마스킹·모자이크 적용본
-   - 화면 E2E는 가짜 제공자를 넣은 테스트용 백엔드로 (실제 외부 요청 0건 유지)
-6. 정상·비정상 비교 / 7. 합성 데이터셋 + IoU 계산 도구(가짜 제공자로 검증)
+5. ✅ **AI 결과 → 편집기 + 전송 확인 화면** (2026-12-05) — `frontend/src/modules/ai-analysis/`, E2E는 `/api/ai/*` 응답 가로채기(`e2e/ai-send.spec.ts`)
+6. 정상·비정상 비교 / 7. 합성 데이터셋 + IoU 계산 도구(가짜 제공자로 검증) ← 다음 후보 (추천 7 먼저)
 8. **(유료, 맨 마지막) 실제 제공자 1개 연결 + 실측** — `PROVIDERS`에 `external=True`로 등록, API Key는 백엔드만
 - 이월 항목: **이미지 자르기**(Phase 1에서 넘어옴) — Phase 2 중 짬날 때
 

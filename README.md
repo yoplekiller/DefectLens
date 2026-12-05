@@ -4,7 +4,7 @@ QA 결함 증적 편집 도구 — 스크린샷을 **붙여넣고, 표시하고,
 원본은 절대 바꾸지 않고, 외부로 아무것도 보내지 않습니다.
 
 > **현재 상태: v0.1.0 / Phase 1 (이미지 편집 MVP)**
-> AI 결함 분석은 **티켓 본문 자동 나누기(AI 없음)만** 제공하고 AI 분석은 아직 없습니다. 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**(앱에서도 '준비 중'으로 표시). 계획은 [ROADMAP](docs/ROADMAP.md).
+> AI 결함 분석은 티켓 본문 나누기·전송 확인 화면·결과 편집까지 만들었지만 **실제 AI 제공자는 아직 연결하지 않았습니다**(기본 none, 외부 전송 꺼짐). 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**(앱에서도 '준비 중'으로 표시). 계획은 [ROADMAP](docs/ROADMAP.md).
 
 ![편집 화면](docs/images/editor-light.png)
 <sub>스크린샷의 이미지는 테스트용 합성 이미지입니다.</sub>
@@ -80,8 +80,8 @@ Browser (React+TS+Konva)  ──/api (127.0.0.1, 커스텀 헤더 필수)──�
 | 스위트 | 결과 |
 |---|---|
 | Backend pytest | **137 passed** |
-| Frontend Vitest | **68 passed** |
-| E2E Playwright | **13 passed** (반복 실행: E2E-11 추가 전 10개 × 3회 30/30, E2E-01·12 × 3회 6/6) |
+| Frontend Vitest | **76 passed** |
+| E2E Playwright | **16 passed** (반복 실행: E2E-11 추가 전 10개 × 3회 30/30, E2E-01·12 × 3회 6/6) |
 | TypeScript 타입 검사 | 0 errors |
 | 저장소 위생 검사 | passed |
 
