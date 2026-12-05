@@ -1,25 +1,26 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-05 (7차) · Step 1~5 main 병합 완료 · 작업 브랜치 `feat/iou-eval` (main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-05 (8차) · Step 1~5·7 main 병합 완료 · 작업 브랜치 `feat/compare-mode` (main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-Phase 2 Step 1~5 main 병합. **Step 7 합성 데이터셋 + IoU 평가 도구 완료**(브랜치 `feat/iou-eval`). 전체 테스트 통과(pytest 159 / Vitest 76 / E2E 16). **남은 Phase 2: Step 6 정상·비정상 비교, Step 8(유료) 실제 제공자 연결 + 실측.** 변경 내용 = `docs/changes/2026-12-05-iou-eval.md`.
+Phase 2 Step 1~5·7 main 병합. **Step 6 정상·비정상 화면 비교 완료**(브랜치 `feat/compare-mode`). 전체 테스트 통과(pytest 159 / Vitest 91 / E2E 19). **Phase 2에서 남은 것: Step 8(유료) 실제 제공자 연결 + 실측** — 결제·제공자 결정 필요. 변경 내용 = `docs/changes/2026-12-05-compare-mode.md`.
 
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
-git status; git log --oneline -3; git branch           # feat/iou-eval 커밋 이후 변경 없는지
+git status; git log --oneline -3; git branch           # feat/compare-mode 커밋 이후 변경 없는지
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 (~1분)
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```
 - venv(`backend\.venv`), `frontend\node_modules`, Playwright Chromium은 설치되어 있음. 없으면 `scripts\setup.ps1`.
-- feat/iou-eval을 main에 병합할지 먼저 확인 → 다음 작업은 새 브랜치 `feat/compare-mode`
+- feat/compare-mode를 main에 병합할지 먼저 확인 → 다음 후보: Step 8(유료, 결정 필요) 또는 이월 항목(이미지 자르기, 사용자 지정 무시 영역)
 
 ## 3. 다음 작업 (순서대로)
 ### A. 사용자 결정 대기
 - [ ] GitHub 원격 저장소 생성·push 여부 (비공개 권장) → push 시 CI 첫 실행, 결과 확인 필요
 - [ ] (맨 마지막, 8번 때) AI 제공자 선택·API 결제 — 추천: Anthropic(Claude) Python SDK + 구조화 출력, Opus 5.5로 시작해 Sonnet 5.5/Haiku 5.5와 IoU 비교. API는 구독과 별도 종량제 → 소액 충전 + Console 지출 한도
-- [ ] `feat/iou-eval` → main 병합 여부
+- [ ] `feat/compare-mode` → main 병합 여부
+- [ ] 실제 앱 스크린샷 2장(정상·결함)으로 비교 모드 직접 확인
 - [ ] 합성 결함 5종(토스트·깨진 이미지·버튼 누락·글자 넘침·카드 겹침)이 QA 관점에서 대표적인지 검토
 
 ### B. 사용자 수동 검증 (README "사용자 수동 검증 항목")
@@ -38,9 +39,9 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → htt
 3. ✅ 인터페이스 + `none` + 프롬프트 (2026-12-05)
 4. ✅ **외부 전송 관문(백엔드)** (2026-12-05) — `ai/gate.py`, `/api/ai/prepare`→`/api/ai/analyze`(확인된 지문만)
 5. ✅ **AI 결과 → 편집기 + 전송 확인 화면** (2026-12-05) — `frontend/src/modules/ai-analysis/`, E2E는 `/api/ai/*` 응답 가로채기(`e2e/ai-send.spec.ts`)
-6. **정상·비정상 비교** ← 다음 (정상 화면과 결함 화면의 차이 영역, 상태바·시간 등 무시 영역 지정 — AI 없이도 가능)
+6. ✅ **정상·비정상 비교** (2026-12-05) — `frontend/src/modules/compare/`, AI 결함 분석 화면 하단
 7. ✅ **합성 데이터셋 + IoU 평가 도구** (2026-12-05) — `backend/defectlens/eval/`, `python -m defectlens.eval make/run`
-8. **(유료, 맨 마지막) 실제 제공자 1개 연결 + 실측** — `PROVIDERS`에 `external=True`로 등록, API Key는 백엔드만
+8. **(유료, 맨 마지막) 실제 제공자 1개 연결 + 실측** ← 남은 것 — `PROVIDERS`에 `external=True`로 등록, API Key는 백엔드만
 - 이월 항목: **이미지 자르기**(Phase 1에서 넘어옴) — Phase 2 중 짬날 때
 
 ## 4. 작업 규칙 (요약, 전체는 `CLAUDE.md`)

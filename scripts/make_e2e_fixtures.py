@@ -20,6 +20,13 @@ for i in range(6):
     d.rectangle([40, top + 15, 140, top + 115], fill=(148, 163, 184))  # thumbnail
 img.save(OUT / "phone-portrait.png")
 
+# Same screen with a defect, for compare-mode E2E: red error toast + a changed status-bar "clock".
+bad = img.copy()
+bd = ImageDraw.Draw(bad)
+bd.rectangle([100, 900, 440, 960], fill=(220, 38, 38))  # toast (x100~440, y900~960)
+bd.rectangle([440, 12, 520, 32], fill=(255, 255, 255))  # status bar clock change (top 4% = 47px)
+bad.save(OUT / "phone-portrait-defect.png")
+
 # Landscape image to cover the other orientation.
 land = Image.new("RGB", (1600, 900), (250, 250, 250))
 ImageDraw.Draw(land).rectangle([100, 100, 700, 500], fill=(34, 197, 94))

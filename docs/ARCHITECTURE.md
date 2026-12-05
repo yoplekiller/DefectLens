@@ -86,6 +86,7 @@ image  = (screen - offset) / scale   (stage.getRelativePointerPosition)
 | issue-parser | — | 계획(P2) | `parseTicket(text) -> {title, steps[], expected, actual, unparsed}` 순수 함수 |
 | ai-eval | `backend/defectlens/eval/` | 완료(P2) | 합성 데이터셋·IoU 채점·CLI 보고서 (실측은 실제 제공자 연결 후) |
 | ai-provider | `backend/defectlens/ai/provider.py`, `prompt.py`, `gate.py`(전송 관문), `router.py`(`/api/ai/*`) | 일부(P2): 인터페이스·`none`·프롬프트 ✅, 실제 제공자 계획 | `Provider.analyze(images, issue) -> AnalysisResult` (OpenAI/Anthropic/Gemini/로컬/없음) |
+| compare | `frontend/src/modules/compare/` | 완료(P2) | 정상·결함 화면 픽셀 비교 → 변경 영역 박스(source=diff), AI·네트워크 없음 |
 | defect-analyzer | `backend/defectlens/ai/schema.py`, `frontend/src/modules/ai-analysis/` | 일부(P2) | AI 응답 스키마 검증 ✅ → `Annotation[]`(source=ai) 변환 ✅, 전송 확인 화면 ✅ |
 | evidence-bridge / android-adapter / ios-adapter | — | 계획(P3) | QR 세션, ADB 래퍼 |
 | video-editor | — | 계획(P4) | FFmpeg 래퍼 |

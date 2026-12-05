@@ -110,7 +110,7 @@ export function PropertiesPanel({
     <section className="space-y-3" data-testid="properties-panel">
       <SectionTitle>
         {t("label.properties")} · {KIND_LABEL[a.kind]}
-        {a.source === "ai" ? " (AI)" : ""}
+        {a.source === "ai" ? " (AI)" : a.source === "diff" ? " (비교)" : ""}
       </SectionTitle>
       <label className="flex flex-col gap-1 text-xs text-slate-500 dark:text-slate-400">
         {isText ? "이미지에 표시할 텍스트" : "결함 설명 (하단 설명 영역·텍스트 복사에 사용)"}

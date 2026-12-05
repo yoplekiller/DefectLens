@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from "react";
 import { Button, SectionTitle } from "../components/ui";
 import { AiSendPanel } from "../modules/ai-analysis/AiSendPanel";
+import { ComparePanel } from "../modules/compare/ComparePanel";
 import { hasParsedFields, parseTicket } from "../modules/issue-parser/parseTicket";
 
 interface TicketFields {
@@ -159,6 +160,8 @@ export function AiAnalysisPage() {
           actual: fields.actual,
         }}
       />
+
+      <ComparePanel />
     </div>
   );
 }

@@ -20,11 +20,9 @@ export const MODULES: ModuleInfo[] = [
     label: "AI 결함 분석",
     status: "partial",
     phase: 2,
-    summary: "티켓 본문 나누기 · 전송 확인 · AI 결과를 편집 가능한 표시로 추가 (실제 AI 제공자는 미연결)",
+    summary: "티켓 본문 나누기 · 정상 화면 비교(로컬) · 전송 확인 · AI 결과를 편집 가능한 표시로 추가 (실제 AI 제공자는 미연결)",
     planned: [
       "실제 멀티모달 AI 제공자 연결 (유료 API — 마지막 단계)",
-      "정상·비정상 화면 비교 (상태바·시간 등 무시 영역)",
-      "합성 데이터셋으로 정확도(IoU) 평가",
     ],
   },
   {

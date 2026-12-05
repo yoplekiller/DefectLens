@@ -32,7 +32,8 @@ export interface Annotation {
   text: string;
   /** Badge number for `number` kind. */
   number?: number;
-  source: "manual" | "ai";
+  /** manual=사람, ai=AI 결과, diff=정상 화면 비교로 찾은 변경 영역 */
+  source: "manual" | "ai" | "diff";
 }
 
 export interface DrawStyle {
