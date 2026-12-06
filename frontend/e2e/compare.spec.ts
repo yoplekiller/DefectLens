@@ -80,6 +80,10 @@ test("E2E-20 미리보기에서 드래그한 영역은 비교에서 빠지고, �
   await expect(panel.getByTestId("compare-count")).toContainText("달라진 영역 2곳");
   await expect(panel.getByTestId("compare-found-region")).toHaveCount(2);
 
+  // 위쪽 AI 패널이 상태 응답을 받아 다시 그려진 뒤에 위치를 잰다(그 전에 재면 패널 높이 변화로 미리보기가 밀림 — 2026-12-06 간헐 실패 원인)
+  await expect(page.getByTestId("ai-status-loading")).toHaveCount(0);
+  await expect(page.getByTestId("ai-unavailable").or(page.getByTestId("ai-send-panel"))).toBeVisible();
+
   // 미리보기 축척 = min(320/540, 520/1170) = 0.444… 시계(440~520, 12~32) → 미리보기 약 (196~231, 5~14)
   const preview = panel.getByTestId("compare-preview");
   const box = (await preview.boundingBox())!;

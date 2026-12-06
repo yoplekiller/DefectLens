@@ -43,7 +43,14 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
     return () => URL.revokeObjectURL(url);
   }, [phase]);
 
-  if (status === "loading") return null;
+  // 상태를 받는 동안에도 자리를 잡아 둔다(null이면 응답 뒤 아래 비교 패널이 통째로 밀려 드래그 위치가 어긋남)
+  if (status === "loading") {
+    return (
+      <section className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400" data-testid="ai-status-loading">
+        <strong className="text-slate-800 dark:text-slate-200">AI 분석: 상태 확인 중…</strong>
+      </section>
+    );
+  }
   if (!status || !status.available) {
     return (
       <section className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400" data-testid="ai-unavailable">

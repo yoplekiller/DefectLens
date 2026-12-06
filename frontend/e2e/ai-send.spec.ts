@@ -41,6 +41,10 @@ function extractPng(body: Buffer): Buffer {
   return body.subarray(start, end + 8);
 }
 
+// 전송 준비(마스킹 적용 PNG 만들기)는 단독 실행 약 0.1초지만, 병렬 8개 부하에서는 최대 약 7.3초까지 걸렸다
+// (2026-12-06 측정, E2E-14 24회 반복). 기본 5초로는 간헐 실패하므로 준비 결과 대기에만 여유를 준다.
+const PREPARE_TIMEOUT = 20_000;
+
 async function mockAi(page: Page) {
   const sent = { prepare: [] as Buffer[], analyze: [] as unknown[] };
   await page.route("**/api/ai/status", (r) => r.fulfill({ json: STATUS }));
@@ -70,7 +74,7 @@ test("E2E-14 확인 후에만 전송, 보낸 이미지는 마스킹 적용본, �
 
   // 확인 화면: 아직 전송 안 함
   const confirm = page.getByTestId("ai-confirm");
-  await expect(confirm).toBeVisible();
+  await expect(confirm).toBeVisible({ timeout: PREPARE_TIMEOUT });
   await expect(page.getByTestId("ai-applied")).toContainText("마스킹·모자이크 1개 적용됨");
   await expect(page.getByTestId("ai-estimate")).toContainText("비용 정보를 주지 않음");
   expect(sent.analyze).toEqual([]);
@@ -118,7 +122,7 @@ test("E2E-15 확인 화면에서 취소하면 분석 요청을 보내지 않는�
   await uploadImage(page);
   await page.getByTestId("nav-ai-analysis").click();
   await page.getByTestId("ai-prepare").click();
-  await expect(page.getByTestId("ai-applied")).toContainText("없음");
+  await expect(page.getByTestId("ai-applied")).toContainText("없음", { timeout: PREPARE_TIMEOUT });
   await page.getByTestId("ai-cancel").click();
   await expect(page.getByTestId("ai-confirm")).toHaveCount(0);
   await expect(page.getByTestId("ai-prepare")).toBeVisible();
@@ -145,7 +149,7 @@ test("E2E-23 자른 이미지는 자른 영역만 전송하고, 결과 박스는
 
   await page.getByTestId("nav-ai-analysis").click();
   await page.getByTestId("ai-prepare").click();
-  await expect(page.getByTestId("ai-crop")).toContainText(`자른 영역만 전송 (${crop.width}×${crop.height}px`);
+  await expect(page.getByTestId("ai-crop")).toContainText(`자른 영역만 전송 (${crop.width}×${crop.height}px`, { timeout: PREPARE_TIMEOUT });
 
   // 보낸 PNG = 자른 크기, 왼쪽 위 픽셀 = 원본의 (crop.x, crop.y) 픽셀
   const uploaded = await inspectImage(page, extractPng(sent.prepare[0]), [[0, 0]]);
