@@ -129,11 +129,13 @@ test("E2E-15 확인 화면에서 취소하면 분석 요청을 보내지 않는�
   expect(sent.analyze).toEqual([]);
 });
 
-test("E2E-16 이미지가 없으면 전송 버튼 대신 안내만 보인다", async ({ page }) => {
-  await mockAi(page);
+test("E2E-16 이미지가 없으면 안내가 보이고 전송 버튼은 눌리지 않는다", async ({ page }) => {
+  // 2026-12-07: 시안 비교 칸에서 바로 파일을 열 수 있도록 방식 선택은 항상 보이고, 버튼은 숨김 → 비활성으로 바뀜
+  const sent = await mockAi(page);
   await page.goto("/#ai-analysis");
   await expect(page.getByTestId("ai-send-panel")).toContainText("먼저 여세요");
-  await expect(page.getByTestId("ai-prepare")).toHaveCount(0);
+  await expect(page.getByTestId("ai-prepare")).toBeDisabled();
+  expect(sent.prepare).toEqual([]);
 });
 
 
@@ -255,4 +257,40 @@ test("E2E-25 시안과 비교는 이미지가 1장뿐이면 시안을 열라고 
   await expect(page.getByTestId("ai-design-need-ref")).toBeVisible();
   await expect(page.getByTestId("ai-prepare")).toBeDisabled();
   expect(sent.prepare).toEqual([]);
+});
+
+test("E2E-26 시안 칸·캡쳐 칸에서 파일을 바로 열면 각 칸 그대로 보낸다 (열린 순서와 무관)", async ({ page }) => {
+  const sent = await mockAi(page);
+  await openEditor(page);
+  await page.getByTestId("nav-ai-analysis").click();
+  await page.getByTestId("ai-mode-design").check();
+  await expect(page.getByTestId("ai-design-need-ref")).toBeVisible();
+  await expect(page.getByTestId("ai-design-need-capture")).toBeVisible();
+  await expect(page.getByTestId("ai-prepare")).toBeDisabled();
+
+  // 캡쳐를 먼저, 시안을 나중에 연다 → 마지막에 연 시안이 편집기 선택 이미지가 되지만 캡쳐 칸은 그대로여야 함
+  await page.getByTestId("ai-slot-capture-file").setInputFiles(PORTRAIT);
+  await expect(page.getByTestId("ai-slot-capture-preview")).toBeVisible();
+  await page.getByTestId("ai-slot-ref-file").setInputFiles(LANDSCAPE);
+  await expect(page.getByTestId("ai-slot-ref-preview")).toBeVisible();
+  await expect(page.getByTestId("ai-design-capture")).toHaveValue(/.+/);
+  await expect(page.getByTestId("ai-design-capture").locator("option:checked")).toContainText("phone-portrait");
+  await expect(page.getByTestId("ai-design-ref").locator("option:checked")).toContainText("desktop-landscape");
+  // 한 이미지를 두 칸에 넣을 수 없음: 각 칸 목록에 다른 칸 이미지가 없다
+  await expect(page.getByTestId("ai-design-ref").locator("option")).toHaveCount(1);
+
+  await page.getByTestId("ai-prepare").click();
+  await expect(page.getByTestId("ai-confirm")).toBeVisible({ timeout: PREPARE_TIMEOUT });
+  const body = sent.prepare[0];
+  expect(body.toString("latin1")).toContain('"image_ids":["ref-1","img-1"]');
+  const [refPng, capPng] = pngs(body);
+  const cap = await inspectImage(page, capPng, [[0, 0]]);
+  const ref = await inspectImage(page, refPng, [[0, 0]]);
+  expect([cap.width, cap.height]).toEqual([540, 1170]);
+  expect([ref.width, ref.height]).not.toEqual([540, 1170]);
+
+  // 칸에서 연 파일은 편집기 열린 이미지 목록에도 들어간다
+  await page.getByTestId("ai-cancel").click();
+  await page.getByTestId("nav-image-editor").click();
+  await expect(page.getByText("열린 이미지 (2)")).toBeVisible();
 });

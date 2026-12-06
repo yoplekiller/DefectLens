@@ -4,6 +4,8 @@ import { aiAnalyze, aiPrepare, fetchAiStatus, type AiAnalyzeResponse, type AiGat
 import { outputRegion } from "../annotation-editor/crop";
 import type { Box } from "../annotation-editor/geometry";
 import { useWorkspace } from "../annotation-editor/WorkspaceContext";
+import { loadImageFile } from "../image-input/loadImage";
+import { DesignSlots } from "./DesignSlots";
 import { STATUS_TEXT, findingsToAnnotations, type AiFinding } from "./aiResult";
 import { renderForAI } from "./privacyRender";
 
@@ -27,16 +29,44 @@ type Phase =
  */
 export function AiSendPanel({ issue }: { issue: AiIssue }) {
   const { state, dispatch, style } = useWorkspace();
-  const doc = state.docs.find((d) => d.id === state.activeId) ?? null;
-  const annotations = doc ? (state.histories[doc.id]?.present ?? []) : [];
-  const crop = doc ? (state.crops[doc.id] ?? null) : null;
   const [status, setStatus] = useState<AiGateStatus | null | "loading">("loading");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("ticket");
   const [refId, setRefId] = useState<string | null>(null);
-  const refCandidates = state.docs.filter((d) => d.id !== doc?.id);
-  const refDoc = refCandidates.find((d) => d.id === refId) ?? refCandidates[0] ?? null;
+  const [captureId, setCaptureId] = useState<string | null>(null);
+  const active = state.docs.find((d) => d.id === state.activeId) ?? null;
+  // 티켓 기준 = 편집기에서 선택된 이미지. 시안 비교 = 캡쳐 칸에서 고른 이미지(안 골랐으면 선택된 이미지, 그게 시안 칸이면 다른 이미지)
+  const captureDoc =
+    mode === "ticket"
+      ? active
+      : (state.docs.find((d) => d.id === captureId) ?? (active && active.id !== refId ? active : state.docs.find((d) => d.id !== refId)) ?? null);
+  const refDoc = state.docs.find((d) => d.id === refId && d.id !== captureDoc?.id) ?? state.docs.find((d) => d.id !== captureDoc?.id) ?? null;
+  const doc = captureDoc;
+  const annotations = doc ? (state.histories[doc.id]?.present ?? []) : [];
+  const crop = doc ? (state.crops[doc.id] ?? null) : null;
+
+  const pickSlot = (slot: "ref" | "capture", id: string) => {
+    // 다른 칸의 현재 값을 고정해 둔다(그래야 한 칸을 바꿀 때 다른 칸이 따라 바뀌지 않음)
+    if (slot === "ref") {
+      setRefId(id);
+      setCaptureId(captureDoc?.id ?? null);
+    } else {
+      setCaptureId(id);
+      setRefId(refDoc?.id ?? null);
+    }
+  };
+
+  const openIntoSlot = async (slot: "ref" | "capture", file: File) => {
+    setError(null);
+    try {
+      const d = await loadImageFile(file, file.name);
+      dispatch({ type: "open", doc: d });
+      pickSlot(slot, d.id);
+    } catch (e) {
+      setError(`${file.name}: ${(e as Error).message}`);
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -115,16 +145,15 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
     }
     const { annotations: created } = findingsToAnnotations(p.response.result.findings, IMAGE_ID, p.region, style);
     for (const a of created) dispatch({ type: "edit", id: target.id, action: { type: "add", annotation: a } });
+    // "이미지 편집"으로 가면 바로 결과가 보이도록 캡쳐를 선택 상태로
+    dispatch({ type: "activate", id: target.id });
     setPhase({ ...p, added: created.length });
   };
 
   return (
     <section className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800" data-testid="ai-send-panel">
       <SectionTitle>AI 분석 ({status.provider})</SectionTitle>
-      {!doc ? (
-        <p className="text-sm text-slate-600 dark:text-slate-400">"이미지 편집"에서 분석할 스크린샷을 먼저 여세요. 현재 선택된 이미지 1장을 보냅니다.</p>
-      ) : (
-        phase.kind === "idle" && (
+      {phase.kind === "idle" && (
           <div className="space-y-3">
             <fieldset className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
               <legend className="sr-only">분석 방식</legend>
@@ -137,38 +166,19 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
                 시안과 비교 <span className="text-xs text-slate-500">(피그마 시안과 다른 곳 표시)</span>
               </label>
             </fieldset>
-            {mode === "design" &&
-              (refDoc ? (
-                <label className="flex flex-col gap-1 text-sm sm:max-w-md">
-                  <span className="text-xs text-slate-500">기준 시안 (피그마에서 내보낸 PNG 등 · 표시는 하지 않음)</span>
-                  <select
-                    data-testid="ai-design-ref"
-                    className="rounded border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
-                    value={refDoc.id}
-                    onChange={(e) => setRefId(e.target.value)}
-                  >
-                    {refCandidates.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name || "붙여넣은 이미지"} ({d.width}×{d.height})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="ai-design-need-ref">
-                  "이미지 편집"에서 <strong>기준 시안</strong>(피그마에서 내보낸 PNG)도 함께 여세요. 현재 선택된 이미지를 확인할 캡쳐로 봅니다.
-                </p>
-              ))}
+            {mode === "design" && <DesignSlots docs={state.docs} refDoc={refDoc} captureDoc={captureDoc} onPick={pickSlot} onOpenFile={openIntoSlot} />}
+            {mode === "ticket" && !doc && (
+              <p className="text-sm text-slate-600 dark:text-slate-400">"이미지 편집"에서 분석할 스크린샷을 먼저 여세요. 현재 선택된 이미지 1장을 보냅니다.</p>
+            )}
             <div className="flex items-center gap-3">
-              <Button variant="primary" data-testid="ai-prepare" disabled={mode === "design" && !refDoc} onClick={prepare}>
+              <Button variant="primary" data-testid="ai-prepare" disabled={!doc || (mode === "design" && !refDoc)} onClick={prepare}>
                 전송 내용 확인
               </Button>
               <span className="text-xs text-slate-500">
-                {mode === "design" ? "확인할 캡쳐" : "대상"}: {doc.name || "붙여넣은 이미지"} · 아직 아무것도 보내지 않습니다
+                {mode === "ticket" && doc ? `대상: ${doc.name || "붙여넣은 이미지"} · ` : ""}아직 아무것도 보내지 않습니다
               </span>
             </div>
           </div>
-        )
       )}
 
       {phase.kind === "busy" && <p className="text-sm text-slate-600 dark:text-slate-300">{phase.text}</p>}
