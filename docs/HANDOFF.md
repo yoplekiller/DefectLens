@@ -24,13 +24,14 @@ powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```
 - venv(`backend\.venv`), `frontend\node_modules`, Playwright Chromium은 설치되어 있음. 없으면 `scripts\setup.ps1`.
-- `feat/anthropic-provider` 병합 여부 결정 → 인증·결제 후 Haiku 5.5로 평가 실측 → 보고서 비용 보고 Sonnet/Opus 비교
+- `feat/design-compare` 병합 여부 결정 → 인증·결제 후 Haiku 5.5로 티켓·시안 두 데이터셋 실측 → 보고서 비용 보고 Sonnet/Opus 비교
 
 ## 3. 다음 작업 (순서대로)
 ### A. 사용자 결정 대기
 - [ ] GitHub 원격 저장소 생성·push 여부 (비공개 권장) → push 시 CI 첫 실행, 결과 확인 필요
 - [ ] (맨 마지막, 8번 때) AI 제공자 선택·API 결제 — 추천: Anthropic(Claude) Python SDK + 구조화 출력, Opus 5.5로 시작해 Sonnet 5.5/Haiku 5.5와 IoU 비교. API는 구독과 별도 종량제 → 소액 충전 + Console 지출 한도
-- [ ] `feat/anthropic-provider` → main 병합 여부
+- [x] `fix/e2e-flaky`·`feat/anthropic-provider` → main 병합 (2026-12-06)
+- [ ] `feat/design-compare` → main 병합 여부
 - [ ] Anthropic 인증(`ant auth login` 권장, 또는 API 키) + Console 월 지출 한도
 - [ ] 실제 앱 스크린샷 2장(정상·결함)으로 비교 모드·무시 영역 직접 확인 (개발자가 하기로 함)
 - [x] test.ps1 1회 E2E 실패(2026-12-05) → 2026-12-06 재발, 원인 2건 확인·수정(`fix/e2e-flaky`). 12-05 실패가 둘 중 어느 것인지는 확인 불가
@@ -55,6 +56,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → htt
 6. ✅ **정상·비정상 비교** (2026-12-05) — `frontend/src/modules/compare/`, AI 결함 분석 화면 하단
 7. ✅ **합성 데이터셋 + IoU 평가 도구** (2026-12-05) — `backend/defectlens/eval/`, `python -m defectlens.eval make/run`
 8. 🟡 **실제 제공자** — 코드 완료(2026-12-06, `ai/anthropic_provider.py`, 가짜 클라이언트 검증만) / **실측 남음(유료)**
+9. 🟡 **시안(피그마) 비교** — 1~3단계 완료(2026-12-06, `feat/design-compare`, 가짜 AI 검증만) / **실측 남음(유료)**
 - 이월 항목: ✅ 이미지 자르기, ✅ 무시 영역 직접 지정 (2026-12-05)
 
 ## 4. 작업 규칙 (요약, 전체는 `CLAUDE.md`)
