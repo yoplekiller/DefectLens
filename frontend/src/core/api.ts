@@ -70,7 +70,7 @@ export interface AiPrepareSummary {
   request_hash: string;
   provider: string;
   external: boolean;
-  mode: "ticket" | "design";
+  mode: "ticket" | "design" | "spec";
   reference_id: string | null;
   images: { image_id: string; media_type: string; width: number; height: number; bytes: number; sha256: string }[];
   prompt_chars: number;
@@ -112,13 +112,25 @@ export async function fetchAiStatus(): Promise<AiGateStatus | null> {
   }
 }
 
-/** ticket: 캡쳐 + 티켓. design: 기준 시안(referenceId) + 캡쳐 — 표시는 캡쳐에만. */
-export type AiMode = { mode: "ticket" } | { mode: "design"; referenceId: string };
+/** ticket: 캡쳐 + 티켓. design: 기준 시안(referenceId) + 캡쳐 — 표시는 캡쳐에만. spec: 캡쳐 + 기획서 본문. */
+export type AiMode = { mode: "ticket" } | { mode: "design"; referenceId: string } | { mode: "spec" };
 
-export async function aiPrepare(images: { id: string; blob: Blob }[], issue: AiIssue, mode: AiMode = { mode: "ticket" }): Promise<AiPrepareSummary> {
+/** spec = 기획서 본문(시안 비교·기획서 비교에서만). 비어 있으면 보내지 않는다. */
+export async function aiPrepare(
+  images: { id: string; blob: Blob }[],
+  issue: AiIssue,
+  mode: AiMode = { mode: "ticket" },
+  spec = "",
+): Promise<AiPrepareSummary> {
   const form = new FormData();
   for (const img of images) form.append("images", img.blob, `${img.id}.png`);
-  const meta = { image_ids: images.map((i) => i.id), issue, mode: mode.mode, reference_id: mode.mode === "design" ? mode.referenceId : null };
+  const meta = {
+    image_ids: images.map((i) => i.id),
+    issue,
+    mode: mode.mode,
+    reference_id: mode.mode === "design" ? mode.referenceId : null,
+    spec: mode.mode === "ticket" ? "" : spec,
+  };
   form.append("meta", JSON.stringify(meta));
   const res = await fetch("/api/ai/prepare", { method: "POST", body: form, headers: CLIENT_HEADER });
   if (!res.ok) return failDetail(res, "전송 준비 실패");
@@ -133,4 +145,50 @@ export async function aiAnalyze(requestHash: string, refresh = false): Promise<A
   });
   if (!res.ok) return failDetail(res, "AI 분석 실패");
   return (await res.json()) as AiAnalyzeResponse;
+}
+
+// ---------------------------------------------------------------- 링크로 가져오기 (/api/sources/*)
+
+export interface SourcesStatus {
+  figma: boolean;
+  confluence: boolean;
+  confluence_site: string | null;
+  max_spec_chars: number;
+}
+
+export async function fetchSourcesStatus(): Promise<SourcesStatus | null> {
+  try {
+    const res = await fetch("/api/sources/status");
+    return res.ok ? ((await res.json()) as SourcesStatus) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 피그마 프레임 링크 → PNG. 사용자가 '가져오기'를 누를 때만 부른다. */
+export async function fetchFigmaFrame(url: string): Promise<{ blob: Blob; name: string }> {
+  const res = await fetch("/api/sources/figma", {
+    method: "POST",
+    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) return failDetail(res, "피그마 가져오기 실패");
+  return { blob: await res.blob(), name: res.headers.get("X-Source-Name") ?? "figma.png" };
+}
+
+export interface ConfluencePageText {
+  page_id: string;
+  title: string;
+  text: string;
+  chars: number;
+}
+
+export async function fetchConfluencePage(url: string): Promise<ConfluencePageText> {
+  const res = await fetch("/api/sources/confluence", {
+    method: "POST",
+    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) return failDetail(res, "Confluence 가져오기 실패");
+  return (await res.json()) as ConfluencePageText;
 }

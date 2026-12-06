@@ -83,7 +83,7 @@ export function HomePage({ onNavigate, health }: { onNavigate: (id: ModuleInfo["
           <SectionTitle>데이터 처리 원칙</SectionTitle>
           <ul className="list-disc space-y-1 pl-5">
             <li>원본 이미지는 수정·덮어쓰기하지 않습니다. 표시 객체는 별도 레이어입니다.</li>
-            <li>외부 AI 전송 기능은 아직 없으며, 추가되더라도 기본값은 꺼짐입니다.</li>
+            <li>외부 AI 전송은 기본 꺼짐이며, 켜져 있어도 보낼 때마다 보낼 내용을 먼저 확인받습니다. 피그마·Confluence 가져오기는 토큰을 설정했을 때 "가져오기"를 누를 때만 호출합니다.</li>
             <li>이미지 편집은 브라우저 안에서만 처리되며 네트워크로 전송되지 않습니다.</li>
             <li>
               "로컬 보관"은 이 PC의 로컬 백엔드(127.0.0.1)에만 저장합니다
@@ -153,8 +153,8 @@ export function SettingsPage({ theme, setTheme, health }: { theme: ThemePref; se
       <section>
         <SectionTitle>AI 사용</SectionTitle>
         <p className="text-sm text-slate-700 dark:text-slate-300">
-          외부 AI 전송: <strong>비활성</strong>
-          {health && !health.external_ai_enabled ? " (백엔드 확인됨)" : ""}. AI 결함 분석과 API Key 관리는 Phase 2에서 추가되며, 추가 후에도 기본값은 꺼짐이고 전송 전마다 확인을 받습니다.
+          외부 AI 전송은 서버를 켤 때마다 <strong>꺼짐</strong>으로 시작하고, 지금 상태는 왼쪽 아래에 표시됩니다. 켜고 끄는 화면 버튼은 아직 없습니다(백엔드 API로만 전환).
+          켜져 있어도 보낼 때마다 보낼 내용을 확인받습니다. API Key·토큰은 백엔드 환경변수로만 설정합니다.
         </p>
         <p className="mt-1 text-sm text-slate-700 dark:text-slate-300" data-testid="ai-provider">
           AI 제공자: <strong>{health ? (health.ai_provider === "none" ? "없음 (none)" : health.ai_provider) : "확인 불가 (백엔드 미연결)"}</strong>

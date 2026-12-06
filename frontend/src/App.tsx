@@ -1,21 +1,26 @@
 import { useEffect, useState } from "react";
-import { fetchHealth, type Health } from "./core/api";
+import { fetchAiStatus, fetchHealth, type AiGateStatus, type Health } from "./core/api";
 import { MODULES, type ModuleInfo } from "./core/modules";
 import { useTheme } from "./core/theme";
 import { WorkspaceProvider } from "./modules/annotation-editor/WorkspaceContext";
 import { AiAnalysisPage } from "./pages/AiAnalysisPage";
 import { ImageEditorPage } from "./pages/ImageEditorPage";
+import { QuickAnalysisPage } from "./pages/QuickAnalysisPage";
 import { HomePage, PlannedPage, SettingsPage, StatusBadge } from "./pages/OtherPages";
 
 type PageId = ModuleInfo["id"];
 
-function useHealth(): Health | null {
+function useHealth(): [Health | null, AiGateStatus | null] {
   const [health, setHealth] = useState<Health | null>(null);
+  const [ai, setAi] = useState<AiGateStatus | null>(null);
   useEffect(() => {
     let alive = true;
     const poll = async () => {
-      const h = await fetchHealth();
-      if (alive) setHealth(h);
+      const [h, a] = await Promise.all([fetchHealth(), fetchAiStatus()]);
+      if (alive) {
+        setHealth(h);
+        setAi(a);
+      }
     };
     void poll();
     const id = window.setInterval(poll, 15000);
@@ -24,13 +29,13 @@ function useHealth(): Health | null {
       window.clearInterval(id);
     };
   }, []);
-  return health;
+  return [health, ai];
 }
 
 export default function App() {
-  const [page, setPage] = useState<PageId>(() => (location.hash.slice(1) as PageId) || "image-editor");
+  const [page, setPage] = useState<PageId>(() => (location.hash.slice(1) as PageId) || "quick");
   const [theme, setTheme] = useTheme();
-  const health = useHealth();
+  const [health, ai] = useHealth();
 
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
@@ -72,7 +77,9 @@ export default function App() {
             <span className={health ? "text-green-700 dark:text-green-400" : "text-slate-500"} data-testid="backend-indicator">
               ● 로컬 백엔드 {health ? "연결됨" : "미연결"}
             </span>
-            <div className="text-slate-500">외부 AI 전송: 꺼짐</div>
+            <div className="text-slate-500" data-testid="external-indicator">
+              외부 AI 전송: {ai?.external_enabled ? `켜짐 (${ai.provider})` : "꺼짐"}
+            </div>
           </div>
         </nav>
         <main className="min-w-0 flex-1 overflow-auto">
@@ -80,6 +87,8 @@ export default function App() {
             <ImageEditorPage health={health} />
           ) : page === "home" ? (
             <HomePage onNavigate={setPage} health={health} />
+          ) : page === "quick" ? (
+            <QuickAnalysisPage onNavigate={setPage} />
           ) : page === "ai-analysis" ? (
             <AiAnalysisPage />
           ) : page === "settings" ? (

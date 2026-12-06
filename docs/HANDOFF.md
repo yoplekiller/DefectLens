@@ -1,12 +1,13 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-07 · main = 5db8815 · 작업 브랜치 `feat/design-slots`(← `feat/gemini-provider` ← `feat/design-compare`, 셋 다 main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-07 · main = 5db8815 · 작업 브랜치 `feat/quick-analysis`(← `feat/design-slots` ← `feat/gemini-provider` ← `feat/design-compare`, 넷 다 main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
 **Gemini 제공자 추가 + 이 프로젝트 첫 실제 AI 실측 완료** (`feat/gemini-provider`, 2026-12-07). `gemini-3.8-flash`, 합성 24건씩: 티켓 탐지 85.0%·IoU 0.775, **시안 비교 탐지 93.8%·IoU 0.912**, 정상 화면 정확도 둘 다 100%. 같은 '버튼 누락'이 캡쳐만 50% → 시안 비교 100%. pytest 216. 상세 `docs/changes/2026-12-07-gemini-provider.md`.
 - 시안 비교 1~3단계(`feat/design-compare`)는 이 브랜치에 포함됨 → 병합은 design-compare → gemini 순서 또는 gemini 하나로.
 - Anthropic(Step 8)은 여전히 코드만(결제·인증 대기). 이제 필수는 아님 — Gemini로 실측 경로가 열림.
 
+- **2026-12-07 간단 분석(새 첫 화면)**: 피그마 링크 + Confluence 링크 + 사진·영상 장면 → 분석하기 한 번, 새 방식 `spec`(`docs/changes/2026-12-07-quick-analysis.md`). 피그마·Confluence는 **토큰(환경변수) 대기** — 실제 호출 한 번도 안 함. spec 방식 실측 없음.
 - **2026-12-07 추가**: 시안 비교에 "① 기준 시안"·"② 확인할 캡쳐" 칸 분리(`feat/design-slots`, `docs/changes/2026-12-07-design-slots.md`). 실제 피그마 PNG·앱 캡쳐 한 쌍은 저장소 밖 `Desktop\DefectLens-real-pair\`. 화면 문구 "외부 AI 전송: 꺼짐" 고정·외부 전송 켜는 버튼 없음(API만) → 다음 수정 후보.
 
 ### 다음 세션 여기서부터

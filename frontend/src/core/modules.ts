@@ -5,7 +5,7 @@
 export type ModuleStatus = "ready" | "partial" | "planned";
 
 export interface ModuleInfo {
-  id: "home" | "ai-analysis" | "image-editor" | "evidence-bridge" | "video-editor" | "evidence-manager" | "settings";
+  id: "home" | "quick" | "ai-analysis" | "image-editor" | "evidence-bridge" | "video-editor" | "evidence-manager" | "settings";
   label: string;
   status: ModuleStatus;
   phase: number;
@@ -15,6 +15,14 @@ export interface ModuleInfo {
 
 export const MODULES: ModuleInfo[] = [
   { id: "home", label: "홈", status: "ready", phase: 1, summary: "모듈 상태와 단축키 안내", planned: [] },
+  {
+    id: "quick",
+    label: "간단 분석",
+    status: "partial",
+    phase: 2,
+    summary: "① 피그마 링크/PNG ② Confluence 링크/붙여넣기 ③ 사진·영상 장면 → 분석하기 한 번 (링크 가져오기는 토큰 설정 시에만, 실제 피그마·Confluence 호출은 아직 검증 안 함)",
+    planned: ["피그마 링크·Confluence 링크 실제 연결 확인 (토큰 설정 후)", "영상 여러 장면 한 번에 비교"],
+  },
   {
     id: "ai-analysis",
     label: "AI 결함 분석",

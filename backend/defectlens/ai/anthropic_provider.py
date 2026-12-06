@@ -193,7 +193,7 @@ class AnthropicProvider:
         prompt = build_prompt(req, sizes=sizes)
         content: list[dict[str, Any]] = []
         for p in prepared:
-            if req.mode == "design":
+            if req.mode in ("design", "spec"):
                 tag = "기준 시안" if p.image_id == req.reference_id else "확인할 캡쳐"
                 content.append({"type": "text", "text": f"{tag} {p.image_id}:"})
             else:

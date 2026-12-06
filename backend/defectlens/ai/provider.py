@@ -19,6 +19,8 @@ from defectlens.ai.schema import ImageRef, ValidationResult, validate_ai_respons
 
 MAX_IMAGES = 4
 MAX_ISSUE_CHARS = 4000
+# 기획서 본문(Confluence 등에서 가져온 텍스트). 화면 1~3개 분량 기준, 넘으면 사용자가 줄이도록 거부(자르지 않음)
+MAX_SPEC_CHARS = 20000
 SUPPORTED_MEDIA_TYPES = ("image/png", "image/jpeg", "image/webp")
 _IMAGE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -53,7 +55,8 @@ class IssueContext:
 
 # ticket: 캡쳐 + 티켓 → 이미 알려진 결함 위치 표시
 # design: 기준 시안(피그마 내보내기 PNG) + 캡쳐 → 시안과 다르게 구현된 곳 표시. 표시는 캡쳐에만.
-MODES = ("ticket", "design")
+# spec: 캡쳐 + 기획서 본문 → 기획서와 다르게 구현된 곳 표시. design에도 기획서를 함께 줄 수 있다.
+MODES = ("ticket", "design", "spec")
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,7 @@ class AnalysisRequest:
     issue: IssueContext
     mode: str = "ticket"
     reference_id: str | None = None
+    spec: str = ""
 
     def target_images(self) -> tuple[AnalysisImage, ...]:
         return tuple(i for i in self.images if i.image_id != self.reference_id)
@@ -132,8 +136,17 @@ def check_request(req: AnalysisRequest) -> None:
             raise InvalidAnalysisRequest(f"{img.image_id}: 이미지 크기가 올바르지 않습니다 ({img.width}×{img.height})")
     if req.mode not in MODES:
         raise InvalidAnalysisRequest(f"알 수 없는 분석 방식: {req.mode!r} ({'/'.join(MODES)})")
-    if req.mode == "ticket" and req.reference_id is not None:
+    if req.mode in ("ticket", "spec") and req.reference_id is not None:
         raise InvalidAnalysisRequest("기준 시안(reference_id)은 시안 비교(design)에서만 씁니다")
+    if req.mode == "ticket" and req.spec:
+        raise InvalidAnalysisRequest("기획서 본문은 시안 비교(design)·기획서 비교(spec)에서만 씁니다")
+    if req.mode == "spec":
+        if len(req.images) != 1:
+            raise InvalidAnalysisRequest("기획서 비교는 확인할 캡쳐 1장이 필요합니다")
+        if not req.spec.strip():
+            raise InvalidAnalysisRequest("기획서 비교에는 기획서 본문이 필요합니다")
+    if len(req.spec) > MAX_SPEC_CHARS:
+        raise InvalidAnalysisRequest(f"기획서 본문이 너무 깁니다 ({len(req.spec):,}자, 최대 {MAX_SPEC_CHARS:,}자). 해당 화면 부분만 남기세요")
     if req.mode == "design":
         if len(req.images) != 2 or req.reference_id not in seen:
             raise InvalidAnalysisRequest("시안 비교는 기준 시안 1장 + 확인할 캡쳐 1장이 필요합니다")

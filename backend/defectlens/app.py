@@ -12,6 +12,7 @@ from defectlens.api.system import router as system_router
 from defectlens.core.config import Settings
 from defectlens.export.router import router as export_router
 from defectlens.security.request_guard import ClientHeaderGuard
+from defectlens.sources.router import router as sources_router
 
 
 def create_app(settings: Settings | None = None, ai_provider: AIProvider | None = None) -> FastAPI:
@@ -29,6 +30,7 @@ def create_app(settings: Settings | None = None, ai_provider: AIProvider | None 
     app.include_router(system_router)
     app.include_router(export_router)
     app.include_router(ai_router)
+    app.include_router(sources_router)
 
     dist = settings.frontend_dist
     if dist is not None and (dist / "index.html").is_file():

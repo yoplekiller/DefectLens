@@ -136,7 +136,7 @@ class GeminiProvider:
         prompt = build_prompt(req)  # 원본 크기 목록 + 비율 규칙 → box_2d 규칙으로 치환
         parts: list[dict[str, Any]] = []
         for img in req.images:
-            if req.mode == "design":
+            if req.mode in ("design", "spec"):
                 tag = "기준 시안" if img.image_id == req.reference_id else "확인할 캡쳐"
                 parts.append({"text": f"{tag} {img.image_id}:"})
             else:
