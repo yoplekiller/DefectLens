@@ -51,10 +51,20 @@ class IssueContext:
         return len(self.title) + sum(len(s) for s in self.steps) + len(self.expected) + len(self.actual)
 
 
+# ticket: 캡쳐 + 티켓 → 이미 알려진 결함 위치 표시
+# design: 기준 시안(피그마 내보내기 PNG) + 캡쳐 → 시안과 다르게 구현된 곳 표시. 표시는 캡쳐에만.
+MODES = ("ticket", "design")
+
+
 @dataclass(frozen=True)
 class AnalysisRequest:
     images: tuple[AnalysisImage, ...]
     issue: IssueContext
+    mode: str = "ticket"
+    reference_id: str | None = None
+
+    def target_images(self) -> tuple[AnalysisImage, ...]:
+        return tuple(i for i in self.images if i.image_id != self.reference_id)
 
 
 class AIProvider(Protocol):
@@ -120,6 +130,13 @@ def check_request(req: AnalysisRequest) -> None:
             raise InvalidAnalysisRequest(f"지원하지 않는 이미지 형식: {img.media_type}")
         if img.width <= 0 or img.height <= 0:
             raise InvalidAnalysisRequest(f"{img.image_id}: 이미지 크기가 올바르지 않습니다 ({img.width}×{img.height})")
+    if req.mode not in MODES:
+        raise InvalidAnalysisRequest(f"알 수 없는 분석 방식: {req.mode!r} ({'/'.join(MODES)})")
+    if req.mode == "ticket" and req.reference_id is not None:
+        raise InvalidAnalysisRequest("기준 시안(reference_id)은 시안 비교(design)에서만 씁니다")
+    if req.mode == "design":
+        if len(req.images) != 2 or req.reference_id not in seen:
+            raise InvalidAnalysisRequest("시안 비교는 기준 시안 1장 + 확인할 캡쳐 1장이 필요합니다")
     if req.issue.total_chars() > MAX_ISSUE_CHARS:
         raise InvalidAnalysisRequest(f"티켓 내용이 너무 깁니다 (최대 {MAX_ISSUE_CHARS}자)")
 
@@ -130,7 +147,8 @@ def run_analysis(provider: AIProvider, req: AnalysisRequest, *, allow_external: 
     if provider.external and not allow_external:
         raise AIUnavailableError(f"외부 AI 전송이 꺼져 있어 {provider.name}에 보내지 않았습니다.")
     raw = provider.analyze(req)
-    images = {img.image_id: ImageRef(img.width, img.height) for img in req.images}
+    # 기준 시안은 검증 목록에서 뺀다 → 시안 위에 그린 표시는 'image_id 목록에 없음'으로 거부됨
+    images = {img.image_id: ImageRef(img.width, img.height) for img in req.target_images()}
     return AnalysisOutcome(provider=provider.name, result=validate_ai_response(raw, images))
 
 

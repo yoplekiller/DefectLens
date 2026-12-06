@@ -193,7 +193,11 @@ class AnthropicProvider:
         prompt = build_prompt(req, sizes=sizes)
         content: list[dict[str, Any]] = []
         for p in prepared:
-            content.append({"type": "text", "text": f"이미지 {p.image_id}:"})
+            if req.mode == "design":
+                tag = "기준 시안" if p.image_id == req.reference_id else "확인할 캡쳐"
+                content.append({"type": "text", "text": f"{tag} {p.image_id}:"})
+            else:
+                content.append({"type": "text", "text": f"이미지 {p.image_id}:"})
             content.append({
                 "type": "image",
                 "source": {"type": "base64", "media_type": p.media_type, "data": base64.standard_b64encode(p.data).decode("ascii")},

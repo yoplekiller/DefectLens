@@ -64,6 +64,8 @@ TEXT = (100, 116, 139)
 THUMB = (148, 163, 184)
 BLUE = (37, 99, 235)
 RED = (220, 38, 38)
+BUTTON_ALT = (148, 163, 184)  # 시안(파랑)과 다른 회색 버튼
+HEADER_ALT = (22, 163, 74)  # 시안(파랑)과 다른 초록 헤더
 
 
 @dataclass
@@ -105,7 +107,12 @@ def _intersects(a: Rect, b: Rect) -> bool:
     return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
 
 
-def _draw_screen(w: int, h: int, rng: random.Random, defect: str) -> tuple[Image.Image, list[Rect]]:
+def _draw_screen(
+    w: int, h: int, rng: random.Random, defect: str, text_rng: random.Random | None = None
+) -> tuple[Image.Image, list[Rect]]:
+    # 글자 막대만 다른 난수를 쓸 수 있다(시안 비교 쌍에서 '실제 데이터 차이'만 바꾸려고).
+    # text_rng가 없으면 예전과 똑같이 rng 하나로 그린다 → v1 데이터셋 바이트 그대로.
+    tr = text_rng or rng
     img = Image.new("RGB", (w, h), BG)
     d = ImageDraw.Draw(img)
     portrait = h > w
@@ -113,8 +120,9 @@ def _draw_screen(w: int, h: int, rng: random.Random, defect: str) -> tuple[Image
     status_h = int(h * (0.025 if portrait else 0.03))
     header_h = int(h * (0.07 if portrait else 0.09))
     d.rectangle([0, 0, w, status_h], fill=(15, 23, 42))
-    d.rectangle([0, status_h, w, status_h + header_h], fill=BLUE)
-    _text_bars(d, unit * 3, status_h + header_h // 3, w // 3, unit, rng, lines=1)
+    header = Rect(0, status_h, w, status_h + header_h)
+    d.rectangle([header.x0, header.y0, header.x1, header.y1], fill=HEADER_ALT if defect == "header_color" else BLUE)
+    _text_bars(d, unit * 3, status_h + header_h // 3, w // 3, unit, tr, lines=1)
 
     # 콘텐츠 영역과 버튼 영역
     if portrait:
@@ -127,7 +135,7 @@ def _draw_screen(w: int, h: int, rng: random.Random, defect: str) -> tuple[Image
         sidebar = int(w * 0.18)
         d.rectangle([0, status_h + header_h, sidebar, h], fill=(226, 232, 240))
         for i in range(6):
-            _text_bars(d, unit * 2, status_h + header_h + unit * 3 + i * unit * 5, sidebar - unit * 4, unit, rng, lines=1)
+            _text_bars(d, unit * 2, status_h + header_h + unit * 3 + i * unit * 5, sidebar - unit * 4, unit, tr, lines=1)
         left, right = sidebar + unit * 3, w - unit * 3
         top = status_h + header_h + unit * 3
         button = Rect(right - int(w * 0.16), h - int(h * 0.11), right, h - int(h * 0.04))
@@ -177,14 +185,21 @@ def _draw_screen(w: int, h: int, rng: random.Random, defect: str) -> tuple[Image
             d.rectangle([tx, ty, end, ty + unit], fill=(30, 41, 59))
             d.rectangle([tx, ty + unit * 2, end - unit * 4, ty + unit * 3], fill=(30, 41, 59))
             truth.append(Rect(tx, ty, end, ty + unit * 3))
-            _text_bars(d, tx, ty + unit * 5, card.x1 - tx - pad, unit, rng, lines=1)
+            _text_bars(d, tx, ty + unit * 5, card.x1 - tx - pad, unit, tr, lines=1)
         else:
-            _text_bars(d, tx, thumb.y0 + unit, card.x1 - tx - pad, unit, rng, lines=3)
+            _text_bars(d, tx, thumb.y0 + unit, card.x1 - tx - pad, unit, tr, lines=3)
 
+    if defect == "header_color":
+        truth.append(header)
+    if defect == "button_shift":  # 시안보다 위로 올라간 버튼(마지막 카드 아래쪽을 덮음)
+        shift = int((button.y1 - button.y0) * rng.uniform(0.6, 1.0))
+        button = Rect(button.x0, button.y0 - shift, button.x1, button.y1 - shift)
     if defect == "missing_button":
         truth.append(button)
     else:
-        d.rounded_rectangle([button.x0, button.y0, button.x1, button.y1], radius=unit, fill=BLUE)
+        d.rounded_rectangle([button.x0, button.y0, button.x1, button.y1], radius=unit, fill=BUTTON_ALT if defect == "button_color" else BLUE)
+        if defect in ("button_color", "button_shift"):
+            truth.append(button)
         bw = (button.x1 - button.x0) // 3
         cx, cy = (button.x0 + button.x1) // 2, (button.y0 + button.y1) // 2
         d.rectangle([cx - bw // 2, cy - unit // 2, cx + bw // 2, cy + unit // 2], fill=(255, 255, 255))
@@ -237,6 +252,67 @@ def make_dataset(out: Path, seed: int = 7) -> dict[str, Any]:
             }
         )
     manifest = {"schema_version": "1", "generator": GENERATOR, "seed": seed, "cases": cases}
+    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return manifest
+
+
+GENERATOR_DESIGN = "defectlens.eval.dataset design v1"
+DESIGN_DEFECTS = ("button_color", "button_shift", "header_color", "missing_button")
+# 시안 비교는 '무엇이 틀렸는지' 사용자가 모르는 상황을 가정한다 → 모든 사례에 같은 일반 문장.
+# (결함별 문장을 주면 정답을 알려주는 셈이고, 결함 없는 사례에서도 문장이 단서가 된다)
+DESIGN_ISSUE: dict[str, Any] = {
+    "title": "시안 대비 화면 확인",
+    "steps": [],
+    "expected": "피그마 시안과 같은 색상·위치·요소로 표시된다",
+    "actual": "",
+}
+
+
+def make_design_dataset(out: Path, seed: int = 11) -> dict[str, Any]:
+    """시안(기준) + 캡쳐 쌍 데이터셋.
+
+    시안 = 결함 없는 화면. 캡쳐 = 같은 레이아웃에 시안과 다른 결함 하나 + **결함이 아닌 차이**
+    (글자 막대 길이 = 실제 데이터가 시안의 예시 문구와 다른 상황). 결함 없는 쌍은 글자 차이만 있어서
+    AI가 데이터 차이를 결함으로 표시하는지(오탐) 본다.
+    결함 종류마다 세로 2·가로 2 = 16건, 결함 없는 쌍 세로 4·가로 4 = 8건.
+    """
+    out = Path(out)
+    if (out / "manifest.json").exists():
+        raise FileExistsError(f"이미 데이터셋이 있습니다: {out} (덮어쓰지 않음)")
+    (out / "images").mkdir(parents=True, exist_ok=True)
+    rng = random.Random(seed)
+    plan = [(d, o) for d in DESIGN_DEFECTS for o in ("portrait", "portrait", "landscape", "landscape")]
+    plan += [("none", o) for o in ("portrait",) * 4 + ("landscape",) * 4]
+    cases = []
+    counters: dict[str, int] = {}
+    for defect, orient in plan:
+        counters[defect] = counters.get(defect, 0) + 1
+        case_id = f"design-{defect}-{counters[defect]:02d}"
+        w, h = SIZES[orient]
+        layout_seed, ref_text_seed, cap_text_seed = rng.random(), rng.random(), rng.random()
+        ref, ref_truth = _draw_screen(w, h, random.Random(layout_seed), "none", random.Random(ref_text_seed))
+        cap, truth = _draw_screen(w, h, random.Random(layout_seed), defect, random.Random(cap_text_seed))
+        assert not ref_truth
+        names = {"reference": f"images/{case_id}-ref.png", "image": f"images/{case_id}.png"}
+        ref.save(out / names["reference"], format="PNG", optimize=False)
+        cap.save(out / names["image"], format="PNG", optimize=False)
+        cases.append(
+            {
+                "case_id": case_id,
+                "mode": "design",
+                "defect": defect,
+                "orientation": orient,
+                **names,
+                "width": w,
+                "height": h,
+                "reference_sha256": hashlib.sha256((out / names["reference"]).read_bytes()).hexdigest(),
+                "sha256": hashlib.sha256((out / names["image"]).read_bytes()).hexdigest(),
+                "issue": DESIGN_ISSUE,
+                "expected": "none" if defect == "none" else "found",
+                "ground_truth": [r.box(w, h) for r in truth],
+            }
+        )
+    manifest = {"schema_version": "1", "kind": "design", "generator": GENERATOR_DESIGN, "seed": seed, "cases": cases}
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
 

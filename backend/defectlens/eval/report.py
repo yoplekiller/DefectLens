@@ -21,7 +21,7 @@ def to_markdown(rep: dict[str, Any]) -> str:
         "",
         f"- 실행 일시: {rep['run_at']}",
         f"- 제공자: `{rep['provider']}` (외부 전송: {'예' if rep['external'] else '아니오'}, 허용 플래그: {'켜짐' if rep['allow_external'] else '꺼짐'})",
-        f"- 데이터셋: 합성 {ds['cases']}건 · seed {ds['seed']} · manifest `{ds['manifest_sha256'][:12]}` · {ds['generator']}",
+        f"- 데이터셋: 합성 {ds['cases']}건 · {ds.get('kind', 'ticket')} · seed {ds['seed']} · manifest `{ds['manifest_sha256'][:12]}` · {ds['generator']}",
         f"- 탐지 기준: IoU ≥ {rep['threshold']}",
     ]
     if rep.get("model"):

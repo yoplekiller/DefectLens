@@ -24,16 +24,20 @@ from defectlens.eval.dataset import load_manifest, manifest_sha256
 from defectlens.eval.metrics import CaseScore, aggregate, score_case
 
 IMAGE_ID = "img-1"
+REFERENCE_ID = "ref-1"
 
 
 def _score_one(dataset: Path, case: dict[str, Any], provider: AIProvider, allow_external: bool, threshold: float) -> CaseScore:
     kind = "negative" if not case["ground_truth"] else "positive"
     data = (dataset / case["image"]).read_bytes()
     issue = case["issue"]
-    req = AnalysisRequest(
-        images=(AnalysisImage(IMAGE_ID, "image/png", data, case["width"], case["height"]),),
-        issue=IssueContext(issue.get("title", ""), tuple(issue.get("steps", [])), issue.get("expected", ""), issue.get("actual", "")),
-    )
+    target = AnalysisImage(IMAGE_ID, "image/png", data, case["width"], case["height"])
+    context = IssueContext(issue.get("title", ""), tuple(issue.get("steps", [])), issue.get("expected", ""), issue.get("actual", ""))
+    if case.get("mode") == "design":  # 기준 시안 + 캡쳐, 채점은 캡쳐(img-1) 표시만
+        ref = AnalysisImage(REFERENCE_ID, "image/png", (dataset / case["reference"]).read_bytes(), case["width"], case["height"])
+        req = AnalysisRequest(images=(ref, target), issue=context, mode="design", reference_id=REFERENCE_ID)
+    else:
+        req = AnalysisRequest(images=(target,), issue=context)
     try:
         outcome = run_analysis(provider, req, allow_external=allow_external)
     except (AIUnavailableError, InvalidAnalysisRequest) as e:
@@ -83,6 +87,7 @@ def run_eval(dataset: Path, provider: AIProvider, *, allow_external: bool, thres
         "threshold": threshold,
         "dataset": {
             "path": str(dataset),
+            "kind": manifest.get("kind", "ticket"),
             "generator": manifest.get("generator"),
             "seed": manifest.get("seed"),
             "manifest_sha256": manifest_sha256(dataset),
