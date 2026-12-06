@@ -82,6 +82,24 @@ SYSTEM_PROMPT_DESIGN = f"""당신은 QA 결함 증적 작성을 돕는 도구입
 SYSTEM_PROMPT_DESIGN_PIXEL = SYSTEM_PROMPT_DESIGN.replace(_RATIO_RULE, _PIXEL_RULE).replace(_RATIO_EXAMPLE, _PIXEL_EXAMPLE)
 assert SYSTEM_PROMPT_DESIGN_PIXEL != SYSTEM_PROMPT_DESIGN and _PIXEL_RULE in SYSTEM_PROMPT_DESIGN_PIXEL
 
+# Gemini는 박스를 [ymin, xmin, ymax, xmax] 0~1000 정규화 좌표로 내도록 학습되어 있다(Gemini 공식 객체 검출 가이드).
+# Gemini 제공자는 이 지시로 box_2d를 받고, 검증 전에 0~1 x/y/width/height로 바꾼다(gemini_provider.py).
+_BOX2D_RULE = (
+    "- 영역은 box 대신 box_2d로 줍니다: [ymin, xmin, ymax, xmax] 순서의 정수 4개이며, "
+    "이미지 왼쪽 위를 0, 오른쪽·아래 끝을 1000으로 정규화한 값입니다. 영역이 없으면 null입니다."
+)
+_BOX2D_EXAMPLE = '"box_2d": [0, 0, 0, 0]'
+
+
+def to_box2d_prompt(system: str) -> str:
+    out = system.replace(_RATIO_RULE, _BOX2D_RULE).replace(_RATIO_EXAMPLE, _BOX2D_EXAMPLE)
+    assert _BOX2D_RULE in out and _BOX2D_EXAMPLE in out, "비율 좌표 규칙 문장이 바뀌어 box_2d 치환이 안 됨"
+    return out
+
+
+SYSTEM_PROMPT_BOX2D = to_box2d_prompt(SYSTEM_PROMPT)
+SYSTEM_PROMPT_DESIGN_BOX2D = to_box2d_prompt(SYSTEM_PROMPT_DESIGN)
+
 
 def build_prompt(req: AnalysisRequest, *, sizes: dict[str, tuple[int, int]] | None = None) -> Prompt:
     """sizes를 주면 픽셀 좌표 모드: 목록에 '보낸 이미지 크기'를 쓰고 픽셀 좌표를 요청한다."""

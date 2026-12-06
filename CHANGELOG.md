@@ -15,6 +15,7 @@
 - 이미지 자르기(비파괴): 원본·표시 좌표 그대로, 저장·복사·설명·로컬 보관·AI 전송은 자른 영역만, 보관 기록에 crop — `docs/changes/2026-12-05-crop.md`
 - Step 8(코드만): Anthropic(Claude) 제공자 `DEFECTLENS_AI_PROVIDER=anthropic` — 이미지를 모델 처리 크기로 미리 줄이고 **픽셀 좌표로 요청 → 0~1로 변환 후 검증**, 구조화 출력(JSON 스키마), 거절·잘림은 오류, 인증 오류에 키·요청 내용 안 남김, 전송 전 이미지 토큰 추정, 평가 보고서에 모델·토큰·추정 비용. **실제 API 호출은 아직 안 함** — `docs/changes/2026-12-06-anthropic-provider.md`
 - 시안(피그마) 비교 1~3단계: 시안+캡쳐 평가 데이터셋 24건(`make --kind design`), 분석 요청 `mode=design`·기준 시안 지정, 시안 비교 프롬프트, 시안 위 표시는 거부, AI 결함 분석 화면에서 "시안과 비교" 선택·기준 시안 선택·두 장 확인 화면(E2E-24·25). **실제 AI 호출·실측 안 함** — `docs/changes/2026-12-06-design-compare.md`
+- Gemini 제공자 `DEFECTLENS_AI_PROVIDER=gemini` — box_2d(0~1000) 요청 → 0~1 변환 후 검증, JSON 스키마 출력, 429 재시도, 단가 미확인이라 금액 미표시·무료 등급 개인정보 안내. **첫 실제 실측(gemini-3.8-flash, 합성 24건)**: 티켓 탐지 85.0%·IoU 0.775, 시안 비교 탐지 93.8%·IoU 0.912, 두 데이터셋 모두 정상 화면 정확도 100% — `docs/changes/2026-12-07-gemini-provider.md`
 - "AI 결함 분석" 화면 입력 영역(본문 붙여넣기 + 개별 칸 수정), 모듈 상태 `partial`. AI 분석 버튼은 없음(준비 중)
 - 테스트: Vitest +62(총 110), pytest +119(총 163), E2E-12~23 추가(총 23), E2E-01 갱신
 

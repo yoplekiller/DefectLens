@@ -31,3 +31,7 @@ exports/
 
 .vscode/
 .idea/
+
+# 평가 데이터셋·결과 (make 시드로 재생성 가능)
+/eval-ds*/
+/eval-out*/

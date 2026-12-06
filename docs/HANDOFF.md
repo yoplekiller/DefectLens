@@ -1,19 +1,18 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-06 · main = 5db8815(Step 1~8 코드 + E2E 간헐 실패 수정 병합 완료) · 작업 브랜치 `feat/design-compare`(main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-07 · main = 5db8815 · 작업 브랜치 `feat/gemini-provider`(← `feat/design-compare` 위, 둘 다 main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-**시안(피그마) 비교 1~3단계 완료** (`feat/design-compare`): 기준 시안 PNG + 캡쳐 → 시안과 다른 곳을 캡쳐에 표시. 평가 데이터셋(`make --kind design`)·백엔드·화면까지, 가짜 AI로만 검증(pytest 195 / Vitest 110 / E2E 25). **실제 AI 호출·실측은 아직 안 함**(Step 8과 같이 인증·결제 필요). 상세 `docs/changes/2026-12-06-design-compare.md`.
-
-- 2026-12-06 병합: `fix/e2e-flaky`(E2E-20 레이아웃 밀림·E2E-14 부하 시 느림) → main, `feat/anthropic-provider`(Step 8 코드) → main(rebase, AI_USAGE 충돌 정리)
-- 비용 안내(추정, 실측 아님): Haiku 5.5로 24건 약 $0.06, 세 모델 전부 약 $3.7 → $5 충전 + 월 한도 $10 권장. 시안 비교는 이미지 2장이라 1회당 입력이 약 2배
+**Gemini 제공자 추가 + 이 프로젝트 첫 실제 AI 실측 완료** (`feat/gemini-provider`, 2026-12-07). `gemini-3.8-flash`, 합성 24건씩: 티켓 탐지 85.0%·IoU 0.775, **시안 비교 탐지 93.8%·IoU 0.912**, 정상 화면 정확도 둘 다 100%. 같은 '버튼 누락'이 캡쳐만 50% → 시안 비교 100%. pytest 216. 상세 `docs/changes/2026-12-07-gemini-provider.md`.
+- 시안 비교 1~3단계(`feat/design-compare`)는 이 브랜치에 포함됨 → 병합은 design-compare → gemini 순서 또는 gemini 하나로.
+- Anthropic(Step 8)은 여전히 코드만(결제·인증 대기). 이제 필수는 아님 — Gemini로 실측 경로가 열림.
 
 ### 다음 세션 여기서부터
-1. 5분 체크(아래) — 브랜치 `feat/design-compare`, `test.ps1` ALL PASSED
-2. 사용자 결정: `feat/design-compare` → main 병합 여부, 결함 4종(버튼 색·버튼 위치·헤더 색·버튼 누락)이 실무 시안 결함을 대표하는지
-3. 사용자 작업: `ant auth login`(또는 `ANTHROPIC_API_KEY`) + $5 충전 + Console 월 지출 한도
-4. Haiku 5.5로 실측 2종: ① 티켓 데이터셋(`make`) ② 시안 데이터셋(`make --kind design`) — 명령은 `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래(데이터셋 폴더만 바꿈). 보고서의 토큰·비용 보고 Sonnet/Opus 진행 결정
-5. 실측 결과로 changes·AI_USAGE·README 수치 갱신(측정한 값만). 시안 비교는 오탐률(결함 없는 쌍 정확도)이 핵심
+1. 5분 체크(아래) — 브랜치 `feat/gemini-provider`, `test.ps1` ALL PASSED
+2. **키 설정(사용자)**: `GEMINI_API_KEY`를 Windows 사용자 환경변수로(저장소 안 파일 금지, CLAUDE.md). Claude의 환경변수 설정은 권한 검사에서 거부됐음. 저장소 루트 `.env`(git 무시)에 남아 있으면 삭제
+3. 사용자 결정: `feat/design-compare`·`feat/gemini-provider` → main 병합
+4. 실제 앱에서 `$env:DEFECTLENS_AI_PROVIDER="gemini"` → 실제 캡쳐 + 실제 피그마 PNG로 시안 비교 1회 확인(아직 아무도 안 해봄)
+5. (선택) 반복 실행 편차, 다른 모델(`gemini-3.5-flash`, `gemini-3.1-pro-preview`) 비교 — 키 등급(무료/유료)·단가 확인 후
 - 남은 작은 것: 확인 화면 "자르기" 줄이 시안 자르기를 안 보여줌, "예상 비용" JSON 그대로
 
 ## 2. 시작할 때 5분 체크

@@ -3,7 +3,7 @@
 제공자는 '원문 텍스트'만 돌려준다. 검증은 항상 여기(run_analysis)에서
 `validate_ai_response`로 하므로, 어떤 제공자를 붙여도 검증을 건너뛸 수 없다.
 
-제공자: 'none'(AI 꺼짐, 기본), 'anthropic'(외부, Step 8). 외부 제공자를 추가할 때:
+제공자: 'none'(AI 꺼짐, 기본), 'anthropic'·'gemini'(외부, Step 8). 외부 제공자를 추가할 때:
 - `external = True`로 두고 PROVIDERS에 등록한다.
 - API Key는 백엔드 환경변수/OS 자격 증명 저장소에서만 읽는다(프론트·로그·파일 금지).
 - 외부 제공자는 allow_external=True일 때만 호출된다(설정에서 켜기 + 요청마다 사용자 확인은 Step 4).
@@ -155,3 +155,7 @@ def run_analysis(provider: AIProvider, req: AnalysisRequest, *, allow_external: 
 from defectlens.ai.anthropic_provider import AnthropicProvider  # noqa: E402
 
 PROVIDERS["anthropic"] = AnthropicProvider
+
+from defectlens.ai.gemini_provider import GeminiProvider  # noqa: E402
+
+PROVIDERS["gemini"] = GeminiProvider

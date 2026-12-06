@@ -68,7 +68,7 @@ def test_none_provider_refuses_instead_of_returning_empty_result():
 def test_unknown_provider_name_is_error():
     with pytest.raises(ValueError, match="openai-typo"):
         get_provider("openai-typo")
-    assert available_providers() == ["anthropic", "none"]
+    assert available_providers() == ["anthropic", "gemini", "none"]
 
 
 def test_settings_reads_provider_from_env(monkeypatch):
