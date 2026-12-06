@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
-import { PORTRAIT, dragOnCanvas, dragOnImage, inspectImage, items, openEditor, readCrop, readProps, uploadImage } from "./helpers";
+import { LANDSCAPE, PORTRAIT, dragOnCanvas, dragOnImage, inspectImage, items, openEditor, readCrop, readProps, uploadImage } from "./helpers";
 
 const STATUS = { provider: "test-fake", external: true, external_enabled: true, available: true, reason: null };
 const SUMMARY = {
@@ -169,4 +169,90 @@ test("E2E-23 자른 이미지는 자른 영역만 전송하고, 결과 박스는
     w: Math.round(0.5 * crop.width),
     h: Math.round(0.1 * crop.height),
   });
+});
+
+function pngs(body: Buffer): Buffer[] {
+  const out: Buffer[] = [];
+  let from = 0;
+  for (;;) {
+    const start = body.indexOf(Buffer.from([0x89, 0x50, 0x4e, 0x47]), from);
+    if (start < 0) return out;
+    const end = body.indexOf(Buffer.from("IEND"), start);
+    out.push(body.subarray(start, end + 8));
+    from = end + 8;
+  }
+}
+
+test("E2E-24 시안과 비교: 시안+캡쳐 두 장을 보내고, 결과 표시는 캡쳐에만 추가된다", async ({ page }) => {
+  const sent = { prepare: [] as Buffer[] };
+  await page.route("**/api/ai/status", (r) => r.fulfill({ json: STATUS }));
+  await page.route("**/api/ai/prepare", async (r) => {
+    sent.prepare.push(r.request().postDataBuffer()!);
+    await r.fulfill({
+      json: {
+        ...SUMMARY,
+        mode: "design",
+        reference_id: "ref-1",
+        images: [{ ...SUMMARY.images[0], image_id: "ref-1", width: 800, height: 600 }, SUMMARY.images[0]],
+      },
+    });
+  });
+  await page.route("**/api/ai/analyze", (r) =>
+    r.fulfill({
+      json: {
+        ...ANALYZE,
+        result: {
+          ...ANALYZE.result,
+          summary: "결제 버튼 색이 시안과 다름",
+          rejected: [{ index: 0, reasons: ["image_id='ref-1': 요청에 없는 이미지"] }],
+          findings: [{ image_id: "img-1", status: "found", label: "버튼 색", reason: "시안: 파랑 / 실제: 회색", confidence: 0.8, box: { x: 0.1, y: 0.9, width: 0.8, height: 0.05 } }],
+        },
+      },
+    }),
+  );
+  await openEditor(page);
+  await uploadImage(page, LANDSCAPE); // 기준 시안 역할
+  await uploadImage(page, PORTRAIT); // 확인할 캡쳐(현재 선택)
+  await page.getByTestId("nav-ai-analysis").click();
+
+  await page.getByTestId("ai-mode-design").check();
+  await expect(page.getByTestId("ai-design-ref")).toContainText("desktop-landscape");
+  await page.getByTestId("ai-prepare").click();
+
+  await expect(page.getByTestId("ai-confirm")).toBeVisible({ timeout: PREPARE_TIMEOUT });
+  await expect(page.getByTestId("ai-preview-ref")).toBeVisible();
+  await expect(page.getByTestId("ai-mode")).toContainText("시안과 비교");
+  const body = sent.prepare[0];
+  const text = body.toString("latin1");
+  expect(text).toContain('"mode":"design"');
+  expect(text).toContain('"reference_id":"ref-1"');
+  expect(text).toContain('"image_ids":["ref-1","img-1"]');
+  const [refPng, capPng] = pngs(body);
+  const ref = await inspectImage(page, refPng, [[0, 0]]);
+  const cap = await inspectImage(page, capPng, [[0, 0]]);
+  expect([cap.width, cap.height]).toEqual([540, 1170]);
+  expect([ref.width, ref.height]).not.toEqual([540, 1170]); // 시안은 다른 이미지(가로 화면)
+
+  await page.getByTestId("ai-send").click();
+  await expect(page.getByTestId("ai-findings")).toContainText("시안: 파랑 / 실제: 회색");
+  await expect(page.getByTestId("ai-rejected")).toContainText("버린 항목 1개");
+  await page.getByTestId("ai-add").click();
+  await expect(page.getByTestId("ai-added")).toContainText("1개");
+
+  // 캡쳐(현재 선택)에만 1개 추가, 시안에는 없음
+  await page.getByTestId("nav-image-editor").click();
+  await expect(items(page)).toHaveCount(1);
+  await items(page).first().click();
+  expect(await readProps(page)).toEqual({ x: 54, y: 1053, w: 432, h: 59 });
+});
+
+test("E2E-25 시안과 비교는 이미지가 1장뿐이면 시안을 열라고 안내하고 보내지 않는다", async ({ page }) => {
+  const sent = await mockAi(page);
+  await openEditor(page);
+  await uploadImage(page);
+  await page.getByTestId("nav-ai-analysis").click();
+  await page.getByTestId("ai-mode-design").check();
+  await expect(page.getByTestId("ai-design-need-ref")).toBeVisible();
+  await expect(page.getByTestId("ai-prepare")).toBeDisabled();
+  expect(sent.prepare).toEqual([]);
 });

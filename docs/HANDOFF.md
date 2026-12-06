@@ -1,26 +1,25 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-06 · main = a593190(Step 1~7 + 무시 영역·자르기 병합 완료) · 작업 브랜치 `feat/anthropic-provider`(main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-06 · main = 5db8815(Step 1~8 코드 + E2E 간헐 실패 수정 병합 완료) · 작업 브랜치 `feat/design-compare`(main 미병합) · 원격 저장소 없음(push 안 함)
 
 ## 1. 지금 상태 한 줄
-Step 8 **코드만** 완료: Anthropic 제공자(`backend/defectlens/ai/anthropic_provider.py`, 픽셀 좌표 요청 → 0~1 변환). 가짜 클라이언트로만 검증(pytest 180). **실제 API 호출·IoU 실측은 안 함 — 인증(`ant auth login` 또는 `ANTHROPIC_API_KEY`) + 결제 필요.** 실측 명령은 `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래.
+**시안(피그마) 비교 1~3단계 완료** (`feat/design-compare`): 기준 시안 PNG + 캡쳐 → 시안과 다른 곳을 캡쳐에 표시. 평가 데이터셋(`make --kind design`)·백엔드·화면까지, 가짜 AI로만 검증(pytest 195 / Vitest 110 / E2E 25). **실제 AI 호출·실측은 아직 안 함**(Step 8과 같이 인증·결제 필요). 상세 `docs/changes/2026-12-06-design-compare.md`.
 
-### 2026-12-06 추가: E2E 간헐 실패 수정 — 브랜치 `fix/e2e-flaky` f67984b (main에서 분기, **병합 결정 대기**)
-- 5분 체크에서 test.ps1이 E2E-20 실패 → 원인: AI 패널이 상태 응답 뒤 그려지며 비교 미리보기를 밀어냄. E2E-14는 병렬 부하에서 전송 준비가 최대 약 7.3초(5초 한도 초과)
-- 상세·측정값: `docs/changes/2026-12-06-e2e-flaky.md` (그 브랜치에 있음)
-- **이 브랜치(feat/anthropic-provider)에는 아직 수정이 없음** → 병합 전엔 test.ps1이 가끔 실패할 수 있음. 병합 순서 추천: fix/e2e-flaky → main, 그다음 feat/anthropic-provider
+- 2026-12-06 병합: `fix/e2e-flaky`(E2E-20 레이아웃 밀림·E2E-14 부하 시 느림) → main, `feat/anthropic-provider`(Step 8 코드) → main(rebase, AI_USAGE 충돌 정리)
+- 비용 안내(추정, 실측 아님): Haiku 5.5로 24건 약 $0.06, 세 모델 전부 약 $3.7 → $5 충전 + 월 한도 $10 권장. 시안 비교는 이미지 2장이라 1회당 입력이 약 2배
 
-### 다음 세션(2026-12-07) 여기서부터
-1. 5분 체크(아래) — 브랜치 `feat/anthropic-provider`, 커밋 `ff3081e` 이후 변경 없는지, `test.ps1` ALL PASSED
-2. 사용자 결정: `fix/e2e-flaky`, `feat/anthropic-provider` → main 병합 여부
-3. 사용자 작업: `ant auth login`(또는 `ANTHROPIC_API_KEY`) + 결제 + Console 월 지출 한도
-4. 인증 확인 후 Haiku 5.5로 평가 실측(명령: `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래) → 보고서 토큰·비용 보고 Sonnet/Opus 비교 여부 결정
-5. 실측 결과로 changes·AI_USAGE·README 수치 갱신(측정한 값만)
+### 다음 세션 여기서부터
+1. 5분 체크(아래) — 브랜치 `feat/design-compare`, `test.ps1` ALL PASSED
+2. 사용자 결정: `feat/design-compare` → main 병합 여부, 결함 4종(버튼 색·버튼 위치·헤더 색·버튼 누락)이 실무 시안 결함을 대표하는지
+3. 사용자 작업: `ant auth login`(또는 `ANTHROPIC_API_KEY`) + $5 충전 + Console 월 지출 한도
+4. Haiku 5.5로 실측 2종: ① 티켓 데이터셋(`make`) ② 시안 데이터셋(`make --kind design`) — 명령은 `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래(데이터셋 폴더만 바꿈). 보고서의 토큰·비용 보고 Sonnet/Opus 진행 결정
+5. 실측 결과로 changes·AI_USAGE·README 수치 갱신(측정한 값만). 시안 비교는 오탐률(결함 없는 쌍 정확도)이 핵심
+- 남은 작은 것: 확인 화면 "자르기" 줄이 시안 자르기를 안 보여줌, "예상 비용" JSON 그대로
 
 ## 2. 시작할 때 5분 체크
 ```powershell
 cd C:\Users\jmlim\OneDrive\Desktop\DefectLens
-git status; git log --oneline -3; git branch           # feat/anthropic-provider 커밋 이후 변경 없는지
+git status; git log --oneline -3; git branch           # feat/design-compare 커밋 이후 변경 없는지
 powershell -ExecutionPolicy Bypass -File scripts\test.ps1   # ALL PASSED 확인 (~1분)
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → http://127.0.0.1:8765
 ```

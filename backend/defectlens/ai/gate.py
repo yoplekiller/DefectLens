@@ -60,6 +60,8 @@ def request_fingerprint(provider_name: str, req: AnalysisRequest) -> str:
     prompt = build_prompt(req)
     payload = {
         "provider": provider_name,
+        "mode": req.mode,
+        "reference_id": req.reference_id,
         "system": prompt.system,
         "user": prompt.user,
         "images": [[i.image_id, i.media_type, hashlib.sha256(i.data).hexdigest()] for i in req.images],
@@ -141,6 +143,8 @@ class SendGate:
             "request_hash": h,
             "provider": self.provider.name,
             "external": self.provider.external,
+            "mode": req.mode,
+            "reference_id": req.reference_id,
             "images": [
                 {
                     "image_id": i.image_id,

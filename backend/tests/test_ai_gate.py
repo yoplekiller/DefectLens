@@ -310,3 +310,43 @@ def test_api_upload_size_limit(api, settings):
 
 def test_api_none_provider_external_toggle_refused(client):
     assert client.put("/api/ai/external", headers=GUARD, json={"enabled": True}).status_code == 409
+
+
+# ---------------------------------------------------------------- 시안 비교(design)
+
+def test_design_mode_changes_fingerprint_and_is_in_summary():
+    g = gate()
+    ref = AnalysisImage("ref-1", "image/png", b"design", 390, 844)
+    cap = AnalysisImage("img-1", "image/png", b"capture", 1080, 2340)
+    design = AnalysisRequest((ref, cap), IssueContext(), mode="design", reference_id="ref-1")
+    s = g.prepare(design).summary
+    assert s["mode"] == "design" and s["reference_id"] == "ref-1"
+    assert [i["image_id"] for i in s["images"]] == ["ref-1", "img-1"]
+    # 같은 캡쳐라도 시안 비교가 아니면 다른 요청(지문이 달라야 확인을 재사용할 수 없음)
+    plain = g.prepare(AnalysisRequest((cap,), IssueContext())).summary
+    assert plain["mode"] == "ticket" and plain["request_hash"] != s["request_hash"]
+
+
+def test_api_design_flow_rejects_marks_on_reference(api, fake):
+    fake.raw = json.dumps({"findings": [
+        {"image_id": "ref-1", "status": "found", "label": "on design", "box": {"x": 0, "y": 0, "width": 0.5, "height": 0.5}},
+        {"image_id": "img-1", "status": "found", "label": "button color", "box": {"x": 0, "y": 0.9, "width": 1, "height": 0.05}},
+    ]})
+    api.put("/api/ai/external", headers=GUARD, json={"enabled": True})
+    files = [
+        ("images", ("ref.png", make_image("PNG", (390, 844)), "image/png")),
+        ("images", ("cap.png", make_image("PNG", (540, 1170)), "image/png")),
+    ]
+    meta = {"image_ids": ["ref-1", "img-1"], "issue": {}, "mode": "design", "reference_id": "ref-1"}
+    body = prepare_call(api, files=files, meta=meta).json()
+    assert body["mode"] == "design" and body["images"][0]["width"] == 390
+    out = api.post("/api/ai/analyze", headers=GUARD, json={"request_hash": body["request_hash"], "confirmed": True}).json()
+    assert [f["image_id"] for f in out["result"]["findings"]] == ["img-1"]
+    assert len(out["result"]["rejected"]) == 1
+
+
+def test_api_design_needs_reference_and_two_images(api):
+    one = [("images", ("cap.png", make_image("PNG", (540, 1170)), "image/png"))]
+    res = prepare_call(api, files=one, meta={"image_ids": ["img-1"], "issue": {}, "mode": "design", "reference_id": "ref-1"})
+    assert res.status_code == 422
+    assert prepare_call(api, meta={"image_ids": ["img-1"], "issue": {}, "mode": "figma"}).status_code == 422

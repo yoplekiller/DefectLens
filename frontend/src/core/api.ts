@@ -70,6 +70,8 @@ export interface AiPrepareSummary {
   request_hash: string;
   provider: string;
   external: boolean;
+  mode: "ticket" | "design";
+  reference_id: string | null;
   images: { image_id: string; media_type: string; width: number; height: number; bytes: number; sha256: string }[];
   prompt_chars: number;
   /** 제공자가 알려줄 때만 값이 있다. null이면 비용 정보 없음. */
@@ -110,10 +112,14 @@ export async function fetchAiStatus(): Promise<AiGateStatus | null> {
   }
 }
 
-export async function aiPrepare(images: { id: string; blob: Blob }[], issue: AiIssue): Promise<AiPrepareSummary> {
+/** ticket: 캡쳐 + 티켓. design: 기준 시안(referenceId) + 캡쳐 — 표시는 캡쳐에만. */
+export type AiMode = { mode: "ticket" } | { mode: "design"; referenceId: string };
+
+export async function aiPrepare(images: { id: string; blob: Blob }[], issue: AiIssue, mode: AiMode = { mode: "ticket" }): Promise<AiPrepareSummary> {
   const form = new FormData();
   for (const img of images) form.append("images", img.blob, `${img.id}.png`);
-  form.append("meta", JSON.stringify({ image_ids: images.map((i) => i.id), issue }));
+  const meta = { image_ids: images.map((i) => i.id), issue, mode: mode.mode, reference_id: mode.mode === "design" ? mode.referenceId : null };
+  form.append("meta", JSON.stringify(meta));
   const res = await fetch("/api/ai/prepare", { method: "POST", body: form, headers: CLIENT_HEADER });
   if (!res.ok) return failDetail(res, "전송 준비 실패");
   return (await res.json()) as AiPrepareSummary;

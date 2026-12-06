@@ -25,6 +25,8 @@ class IssueIn(BaseModel):
 class PrepareMeta(BaseModel):
     image_ids: list[str]
     issue: IssueIn = Field(default_factory=IssueIn)
+    mode: str = "ticket"
+    reference_id: str | None = None
 
 
 class ExternalBody(BaseModel):
@@ -79,6 +81,8 @@ async def prepare(request: Request, images: list[UploadFile] = File(...), meta: 
     req = AnalysisRequest(
         images=tuple(items),
         issue=IssueContext(m.issue.title, tuple(m.issue.steps), m.issue.expected, m.issue.actual),
+        mode=m.mode,
+        reference_id=m.reference_id,
     )
     try:
         return _gate(request).prepare(req).summary

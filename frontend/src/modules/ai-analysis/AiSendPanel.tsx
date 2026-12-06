@@ -8,11 +8,16 @@ import { STATUS_TEXT, findingsToAnnotations, type AiFinding } from "./aiResult";
 import { renderForAI } from "./privacyRender";
 
 const IMAGE_ID = "img-1";
+const REFERENCE_ID = "ref-1";
+
+type Mode = "ticket" | "design";
+/** 시안 비교일 때 함께 보낸 기준 시안(표시는 하지 않음) */
+type RefSent = { previewUrl: string; applied: number; name: string };
 
 type Phase =
   | { kind: "idle" }
   | { kind: "busy"; text: string }
-  | { kind: "confirm"; summary: AiPrepareSummary; previewUrl: string; applied: number; docId: string; region: Box; cropped: boolean }
+  | { kind: "confirm"; summary: AiPrepareSummary; previewUrl: string; applied: number; docId: string; region: Box; cropped: boolean; ref: RefSent | null }
   /** region = 보낸 영역(원본 픽셀). 결과 좌표를 원본 위치로 되돌릴 때 보낼 당시 값을 쓴다(그 사이 자르기를 바꿔도) */
   | { kind: "result"; response: AiAnalyzeResponse; docId: string; region: Box; added: number | null };
 
@@ -28,6 +33,10 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
   const [status, setStatus] = useState<AiGateStatus | null | "loading">("loading");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("ticket");
+  const [refId, setRefId] = useState<string | null>(null);
+  const refCandidates = state.docs.filter((d) => d.id !== doc?.id);
+  const refDoc = refCandidates.find((d) => d.id === refId) ?? refCandidates[0] ?? null;
 
   useEffect(() => {
     let alive = true;
@@ -39,8 +48,8 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
 
   useEffect(() => {
     if (phase.kind !== "confirm") return;
-    const url = phase.previewUrl;
-    return () => URL.revokeObjectURL(url);
+    const urls = [phase.previewUrl, ...(phase.ref ? [phase.ref.previewUrl] : [])];
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
   }, [phase]);
 
   // 상태를 받는 동안에도 자리를 잡아 둔다(null이면 응답 뒤 아래 비교 패널이 통째로 밀려 드래그 위치가 어긋남)
@@ -55,20 +64,31 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
     return (
       <section className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-600 dark:border-slate-700 dark:text-slate-400" data-testid="ai-unavailable">
         <strong className="text-slate-800 dark:text-slate-200">AI 분석: 사용할 수 없음</strong> — {status ? status.reason : "로컬 백엔드에 연결되지 않았습니다"}.
-        실제 AI 제공자 연결은 마지막 단계에서 추가됩니다. 외부 전송은 기본 꺼짐이며 보낼 때마다 확인을 받습니다.
+        AI 제공자는 백엔드 설정(DEFECTLENS_AI_PROVIDER)으로 고릅니다. 외부 전송은 기본 꺼짐이며 보낼 때마다 확인을 받습니다.
       </section>
     );
   }
 
   const prepare = async () => {
     if (!doc) return;
+    if (mode === "design" && !refDoc) return;
     setError(null);
     setPhase({ kind: "busy", text: "전송할 이미지를 만드는 중…" });
     try {
+      const images: { id: string; blob: Blob }[] = [];
+      let ref: RefSent | null = null;
+      if (mode === "design" && refDoc) {
+        // 시안도 같은 규칙: 자른 영역만, 마스킹·모자이크 적용본만 보낸다
+        const refAnnotations = state.histories[refDoc.id]?.present ?? [];
+        const r = await renderForAI(refDoc, refAnnotations, outputRegion(refDoc, state.crops[refDoc.id] ?? null));
+        images.push({ id: REFERENCE_ID, blob: r.blob });
+        ref = { previewUrl: URL.createObjectURL(r.blob), applied: r.applied, name: refDoc.name || "붙여넣은 이미지" };
+      }
       const region = outputRegion(doc, crop);
       const { blob, applied } = await renderForAI(doc, annotations, region);
-      const summary = await aiPrepare([{ id: IMAGE_ID, blob }], issue);
-      setPhase({ kind: "confirm", summary, previewUrl: URL.createObjectURL(blob), applied, docId: doc.id, region, cropped: crop !== null });
+      images.push({ id: IMAGE_ID, blob });
+      const summary = await aiPrepare(images, issue, ref ? { mode: "design", referenceId: REFERENCE_ID } : { mode: "ticket" });
+      setPhase({ kind: "confirm", summary, previewUrl: URL.createObjectURL(blob), applied, docId: doc.id, region, cropped: crop !== null, ref });
     } catch (e) {
       setError((e as Error).message);
       setPhase({ kind: "idle" });
@@ -105,11 +125,48 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
         <p className="text-sm text-slate-600 dark:text-slate-400">"이미지 편집"에서 분석할 스크린샷을 먼저 여세요. 현재 선택된 이미지 1장을 보냅니다.</p>
       ) : (
         phase.kind === "idle" && (
-          <div className="flex items-center gap-3">
-            <Button variant="primary" data-testid="ai-prepare" onClick={prepare}>
-              전송 내용 확인
-            </Button>
-            <span className="text-xs text-slate-500">대상: {doc.name || "붙여넣은 이미지"} · 아직 아무것도 보내지 않습니다</span>
+          <div className="space-y-3">
+            <fieldset className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
+              <legend className="sr-only">분석 방식</legend>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" name="ai-mode" data-testid="ai-mode-ticket" checked={mode === "ticket"} onChange={() => setMode("ticket")} />
+                티켓 기준 <span className="text-xs text-slate-500">(실제 결과에 적은 결함 위치 표시)</span>
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="radio" name="ai-mode" data-testid="ai-mode-design" checked={mode === "design"} onChange={() => setMode("design")} />
+                시안과 비교 <span className="text-xs text-slate-500">(피그마 시안과 다른 곳 표시)</span>
+              </label>
+            </fieldset>
+            {mode === "design" &&
+              (refDoc ? (
+                <label className="flex flex-col gap-1 text-sm sm:max-w-md">
+                  <span className="text-xs text-slate-500">기준 시안 (피그마에서 내보낸 PNG 등 · 표시는 하지 않음)</span>
+                  <select
+                    data-testid="ai-design-ref"
+                    className="rounded border border-slate-300 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
+                    value={refDoc.id}
+                    onChange={(e) => setRefId(e.target.value)}
+                  >
+                    {refCandidates.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name || "붙여넣은 이미지"} ({d.width}×{d.height})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="text-sm text-slate-600 dark:text-slate-400" data-testid="ai-design-need-ref">
+                  "이미지 편집"에서 <strong>기준 시안</strong>(피그마에서 내보낸 PNG)도 함께 여세요. 현재 선택된 이미지를 확인할 캡쳐로 봅니다.
+                </p>
+              ))}
+            <div className="flex items-center gap-3">
+              <Button variant="primary" data-testid="ai-prepare" disabled={mode === "design" && !refDoc} onClick={prepare}>
+                전송 내용 확인
+              </Button>
+              <span className="text-xs text-slate-500">
+                {mode === "design" ? "확인할 캡쳐" : "대상"}: {doc.name || "붙여넣은 이미지"} · 아직 아무것도 보내지 않습니다
+              </span>
+            </div>
           </div>
         )
       )}
@@ -120,11 +177,22 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
         <div className="space-y-3" data-testid="ai-confirm">
           <p className="text-sm font-medium text-slate-800 dark:text-slate-100">아래 내용을 {phase.summary.external ? "외부 AI" : "AI"}({phase.summary.provider})로 보냅니다.</p>
           <div className="flex gap-4">
-            <img src={phase.previewUrl} alt="전송될 이미지" className="h-48 rounded border border-slate-300 object-contain dark:border-slate-700" data-testid="ai-preview" />
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
+            {phase.ref && (
+              <figure className="shrink-0 space-y-1">
+                <img src={phase.ref.previewUrl} alt="전송될 기준 시안" className="h-48 rounded border border-slate-300 object-contain dark:border-slate-700" data-testid="ai-preview-ref" />
+                <figcaption className="text-xs text-slate-500">기준 시안 (표시 안 함)</figcaption>
+              </figure>
+            )}
+            <figure className="shrink-0 space-y-1">
+              <img src={phase.previewUrl} alt="전송될 이미지" className="h-48 rounded border border-slate-300 object-contain dark:border-slate-700" data-testid="ai-preview" />
+              {phase.ref && <figcaption className="text-xs text-slate-500">확인할 캡쳐 (여기에 표시)</figcaption>}
+            </figure>
+            <dl className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
+              <dt className="text-slate-500">방식</dt>
+              <dd data-testid="ai-mode">{phase.summary.mode === "design" ? `시안과 비교 — 기준 시안: ${phase.ref?.name ?? ""}` : "티켓 기준"}</dd>
               {phase.summary.images.map((img) => (
                 <div key={img.image_id} className="contents">
-                  <dt className="text-slate-500">이미지</dt>
+                  <dt className="text-slate-500">{img.image_id === REFERENCE_ID ? "기준 시안" : phase.ref ? "캡쳐" : "이미지"}</dt>
                   <dd>
                     {img.width}×{img.height}px · {formatBytes(img.bytes)} · <span className="font-mono text-xs">{img.sha256.slice(0, 12)}…</span>
                   </dd>
@@ -135,7 +203,10 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
                 {phase.cropped ? `자른 영역만 전송 (${phase.region.width}×${phase.region.height}px, 나머지는 보내지 않음)` : "없음 — 원본 전체 전송"}
               </dd>
               <dt className="text-slate-500">가림 처리</dt>
-              <dd data-testid="ai-applied">{phase.applied > 0 ? `마스킹·모자이크 ${phase.applied}개 적용됨` : "없음 — 민감정보가 있으면 취소하고 먼저 가리세요"}</dd>
+              <dd data-testid="ai-applied">
+                {phase.applied > 0 ? `마스킹·모자이크 ${phase.applied}개 적용됨` : "없음 — 민감정보가 있으면 취소하고 먼저 가리세요"}
+                {phase.ref && ` (캡쳐 기준, 시안 ${phase.ref.applied}개)`}
+              </dd>
               <dt className="text-slate-500">다른 표시</dt>
               <dd>박스·화살표 등은 보내지 않음</dd>
               <dt className="text-slate-500">티켓 내용</dt>

@@ -20,9 +20,10 @@ export const MODULES: ModuleInfo[] = [
     label: "AI 결함 분석",
     status: "partial",
     phase: 2,
-    summary: "티켓 본문 나누기 · 정상 화면 비교(로컬) · 전송 확인 · AI 결과를 편집 가능한 표시로 추가 (Anthropic 제공자 코드는 있으나 실제 호출은 아직 검증 안 함)",
+    summary: "티켓 본문 나누기 · 정상 화면 비교(로컬) · 전송 확인(티켓 기준 / 시안과 비교) · AI 결과를 편집 가능한 표시로 추가 (Anthropic 제공자 코드는 있으나 실제 호출은 아직 검증 안 함)",
     planned: [
       "실제 AI 호출 실측·IoU 측정 (유료 API — API 키 설정 후)",
+      "시안(피그마) 비교 실측: 탐지율·오탐률 (유료 API)",
     ],
   },
   {
