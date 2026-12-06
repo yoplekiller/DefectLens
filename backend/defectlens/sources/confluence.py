@@ -110,8 +110,17 @@ class _TextExtractor(HTMLParser):
         self.skip = 0
         self.cell_index: list[int] = []
 
+    def _trim(self) -> None:
+        """줄·칸 끝 공백 제거 (목록·제목 머리 "- ", "# "는 그대로)"""
+        while self.out and self.out[-1].strip(" ") == "" and not self.out[-1].endswith("\n"):
+            self.out.pop()
+        if self.out and not self.out[-1].endswith(("\n", "- ", "# ")):
+            self.out[-1] = self.out[-1].rstrip(" ")
+
     def _nl(self) -> None:
-        if self.out and not self.out[-1].endswith("\n"):
+        self._trim()
+        # 목록 항목 머리("- ") 바로 뒤의 블록(<li><p>…)은 같은 줄에 이어 쓴다
+        if self.out and not self.out[-1].endswith(("\n", "- ")):
             self.out.append("\n")
 
     def handle_starttag(self, tag: str, attrs) -> None:  # noqa: ANN001
@@ -132,6 +141,7 @@ class _TextExtractor(HTMLParser):
         elif tag in ("td", "th"):
             if self.cell_index:
                 if self.cell_index[-1] > 0:
+                    self._trim()
                     self.out.append(" | ")
                 self.cell_index[-1] += 1
         elif tag == "br":
@@ -153,8 +163,15 @@ class _TextExtractor(HTMLParser):
             self._nl()
 
     def handle_data(self, data: str) -> None:
-        if not self.skip:
-            self.out.append(re.sub(r"\s+", " ", data))
+        if self.skip:
+            return
+        text = re.sub(r"\s+", " ", data)
+        # 태그 사이 줄바꿈·들여쓰기(공백뿐인 조각)는 줄 시작·칸 시작에서는 버린다 → 빈 줄·앞 공백 방지
+        if not text.strip() and (not self.out or self.out[-1].endswith(("\n", "- ", " | ", "# "))):
+            return
+        if self.out and self.out[-1].endswith(("\n", "- ", " | ", "# ")):
+            text = text.lstrip()
+        self.out.append(text)
 
     def unknown_decl(self, data: str) -> None:
         # 코드 블록 매크로의 <![CDATA[...]]> 내용

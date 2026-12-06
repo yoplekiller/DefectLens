@@ -172,6 +172,21 @@ def test_storage_to_text_keeps_structure():
     ]
 
 
+def test_storage_to_text_ignores_whitespace_between_tags():
+    # 실제 QATEST 페이지(2026-12-07)에서 본 모양: 태그 사이 줄바꿈·들여쓰기, li 안 p, 칸 앞 공백
+    storage = (
+        "<ul>\n  <li>\n    <p>메인 화면</p>\n    <ul>\n      <li><p>현재 위치</p></li>\n    </ul>\n  </li>\n</ul>\n"
+        "<table>\n <tbody>\n  <tr>\n   <th> 항목 </th>\n   <th> 규칙 </th>\n  </tr>\n </tbody>\n</table>\n"
+        "<p><strong>굵게</strong> <em>기울임</em></p>"
+    )
+    assert confluence.storage_to_text(storage).splitlines() == [
+        "- 메인 화면",
+        "  - 현재 위치",
+        "항목 | 규칙",
+        "굵게 기울임",
+    ]
+
+
 def test_confluence_without_config_is_off(client, monkeypatch):
     for k in (confluence.SITE_ENV, confluence.EMAIL_ENV, confluence.TOKEN_ENV):
         monkeypatch.delenv(k, raising=False)

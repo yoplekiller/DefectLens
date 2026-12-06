@@ -7,7 +7,7 @@
 - 시안 비교 1~3단계(`feat/design-compare`)는 이 브랜치에 포함됨 → 병합은 design-compare → gemini 순서 또는 gemini 하나로.
 - Anthropic(Step 8)은 여전히 코드만(결제·인증 대기). 이제 필수는 아님 — Gemini로 실측 경로가 열림.
 
-- **2026-12-07 간단 분석(새 첫 화면)**: 피그마 링크 + Confluence 링크 + 사진·영상 장면 → 분석하기 한 번, 새 방식 `spec`(`docs/changes/2026-12-07-quick-analysis.md`). 피그마·Confluence는 **토큰(환경변수) 대기** — 실제 호출 한 번도 안 함. spec 방식 실측 없음.
+- **2026-12-07 간단 분석(새 첫 화면)**: 피그마 링크 + Confluence 링크 + 사진·영상 장면 → 분석하기 한 번, 새 방식 `spec`(`docs/changes/2026-12-07-quick-analysis.md`). Confluence는 AutoTC Atlassian 토큰으로 **실제 연결 확인**(SPEC-OMIP-01), spec 방식 실제 Gemini 1회(2건 중 1건 맞음·1건 기획서 문장 애매). 피그마는 **토큰 대기**(실호출 0). 서버 실행 시 DEFECTLENS_CONFLUENCE_* 환경변수 필요(사용자 환경변수 설정은 사용자 몫).
 - **2026-12-07 추가**: 시안 비교에 "① 기준 시안"·"② 확인할 캡쳐" 칸 분리(`feat/design-slots`, `docs/changes/2026-12-07-design-slots.md`). 실제 피그마 PNG·앱 캡쳐 한 쌍은 저장소 밖 `Desktop\DefectLens-real-pair\`. 화면 문구 "외부 AI 전송: 꺼짐" 고정·외부 전송 켜는 버튼 없음(API만) → 다음 수정 후보.
 
 ### 다음 세션 여기서부터
