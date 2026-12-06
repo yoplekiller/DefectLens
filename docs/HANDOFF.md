@@ -10,13 +10,16 @@
 - **2026-12-07 간단 분석(새 첫 화면)**: 피그마 링크 + Confluence 링크 + 사진·영상 장면 → 분석하기 한 번, 새 방식 `spec`(`docs/changes/2026-12-07-quick-analysis.md`). Confluence는 AutoTC Atlassian 토큰으로 **실제 연결 확인**(SPEC-OMIP-01), spec 방식 실제 Gemini 1회(2건 중 1건 맞음·1건 기획서 문장 애매). 피그마는 **토큰 대기**(실호출 0). 서버 실행 시 DEFECTLENS_CONFLUENCE_* 환경변수 필요(사용자 환경변수 설정은 사용자 몫).
 - **2026-12-07 추가**: 시안 비교에 "① 기준 시안"·"② 확인할 캡쳐" 칸 분리(`feat/design-slots`, `docs/changes/2026-12-07-design-slots.md`). 실제 피그마 PNG·앱 캡쳐 한 쌍은 저장소 밖 `Desktop\DefectLens-real-pair\`. 화면 문구 "외부 AI 전송: 꺼짐" 고정·외부 전송 켜는 버튼 없음(API만) → 다음 수정 후보.
 
-### 다음 세션 여기서부터
-1. 5분 체크(아래) — 브랜치 `feat/gemini-provider`, `test.ps1` ALL PASSED
-2. **키 설정(사용자)**: `GEMINI_API_KEY`를 Windows 사용자 환경변수로(저장소 안 파일 금지, CLAUDE.md). Claude의 환경변수 설정은 권한 검사에서 거부됐음. 저장소 루트 `.env`(git 무시)에 남아 있으면 삭제
-3. 사용자 결정: `feat/design-compare`·`feat/gemini-provider` → main 병합
-4. 실제 앱에서 `$env:DEFECTLENS_AI_PROVIDER="gemini"` → 실제 캡쳐 + 실제 피그마 PNG로 시안 비교 1회 확인(아직 아무도 안 해봄)
-5. (선택) 반복 실행 편차, 다른 모델(`gemini-3.5-flash`, `gemini-3.1-pro-preview`) 비교 — 키 등급(무료/유료)·단가 확인 후
-- 남은 작은 것: 확인 화면 "자르기" 줄이 시안 자르기를 안 보여줌, "예상 비용" JSON 그대로
+### 다음 세션(2026-12-08) 여기서부터
+1. 5분 체크(아래) — 브랜치 `feat/quick-analysis`(541223c), `test.ps1` ALL PASSED
+2. **GitHub push(사용자)**: 원격 없음. 12-07 사용자가 push 요청 → Claude의 `gh repo create`가 권한 검사에서 거부됨. 비공개로 직접:
+   `gh repo create yoplekiller/DefectLens --private --source . --remote origin` → `git push -u origin --all`
+   (히스토리 점검 12-07: 실제 Gemini·Atlassian 키 없음, `figd_secret`은 테스트용 가짜 값)
+3. **환경변수(사용자)**: `GEMINI_API_KEY`, `DEFECTLENS_AI_PROVIDER=gemini`, `DEFECTLENS_CONFLUENCE_SITE/EMAIL/TOKEN`(AutoTC Atlassian 토큰 그대로 쓰기로 결정) → `setx`. 그 뒤 저장소 루트 `.env` 삭제. 12-07엔 Claude가 서버 프로세스에만 넘겨 실행했음(재시작하면 사라짐)
+4. 사용자: 간단 분석에서 실제로 써 보기(피그마 PNG + Confluence URL + 캡쳐 → 분석하기 → 보내기). 외부 전송은 서버 켤 때마다 꺼짐 → `PUT /api/ai/external`(헤더 `X-DefectLens-Client: web`)로 켜야 함. **켜고 끄는 화면 버튼 없음 = 다음 작업 후보**
+5. 피그마 토큰(사용자 발급) → `DEFECTLENS_FIGMA_TOKEN` → 피그마 URL 실제 연결 확인(실호출 0회)
+6. 사용자 결정: 브랜치 병합 `design-compare → gemini-provider → design-slots → quick-analysis` (선형, quick-analysis 하나를 main에 ff 해도 됨)
+- 남은 작은 것: 간단 분석엔 자르기·마스킹 없음, 확인 화면 "자르기" 줄이 시안 자르기 안 보여줌, "예상 비용" JSON 그대로, spec 방식 정확도 미측정(1회만)
 
 ## 2. 시작할 때 5분 체크
 ```powershell
