@@ -79,7 +79,6 @@ test("E2E-27 간단 분석이 첫 화면이고, 토큰이 없으면 링크 가�
   await page.goto("/");
   await expect(page.getByTestId("quick-page")).toBeVisible();
   await expect(page.getByTestId("quick-figma-url")).toBeDisabled();
-  await expect(page.getByTestId("quick-figma-fetch")).toBeDisabled();
   await expect(page.getByTestId("quick-figma-off")).toContainText("DEFECTLENS_FIGMA_TOKEN");
   await expect(page.getByTestId("quick-confluence-url")).toBeDisabled();
   await expect(page.getByTestId("quick-confluence-off")).toContainText("DEFECTLENS_CONFLUENCE");
@@ -123,29 +122,41 @@ test("E2E-28 기획서 붙여넣기 + 캡쳐 → 기획서 비교로 보내고, 
   await expect(items(page)).toHaveCount(1);
 });
 
-test("E2E-29 피그마 링크·Confluence 링크로 가져오면 시안 + 기획서 비교로 보낸다", async ({ page }) => {
+test("E2E-29 피그마·Confluence 링크만 붙여넣고 분석하기 → 그때 가져와서 시안 + 기획서 비교로 보낸다", async ({ page }) => {
   const sent = await mock(page, ON);
   await page.goto("/#quick");
   const figmaUrl = "https://www.figma.com/design/CoJwTyQKsFvy2s1atuWCFe/OMIP?node-id=1-43";
+  const specUrl = "https://example.atlassian.net/wiki/spaces/QATEST/pages/123/SPEC";
   await page.getByTestId("quick-figma-url").fill(figmaUrl);
-  await page.getByTestId("quick-figma-fetch").click();
-  await expect(page.getByTestId("quick-design-preview")).toBeVisible();
-  await expect(page.getByTestId("quick-design")).toContainText("figma-1-43.png");
-  expect(sent.figma).toEqual([{ url: figmaUrl }]);
-
-  await page.getByTestId("quick-confluence-url").fill("https://example.atlassian.net/wiki/spaces/QATEST/pages/123/SPEC");
-  await page.getByTestId("quick-confluence-fetch").click();
-  await expect(page.getByTestId("quick-spec-title")).toContainText("SPEC-OMIP-01");
-  await expect(page.getByTestId("quick-spec-text")).toHaveValue(/오늘 언제 나가세요/);
-
+  await page.getByTestId("quick-confluence-url").fill(specUrl);
   await page.getByTestId("quick-capture-file").setInputFiles(LANDSCAPE);
+  // 붙여넣기만 한 상태: 아직 아무것도 가져오지 않음, 버튼은 눌림
+  await expect(page.getByTestId("quick-figma-pending")).toBeVisible();
+  await expect(page.getByTestId("quick-confluence-pending")).toBeVisible();
   await expect(page.getByTestId("quick-plan")).toContainText("시안 + 기획서와 비교");
+  await expect(page.getByTestId("quick-analyze")).toBeEnabled();
+  expect(sent.figma.length + sent.confluence.length).toBe(0);
+
   await page.getByTestId("quick-analyze").click();
   await expect(page.getByTestId("quick-confirm")).toBeVisible({ timeout: PREPARE_TIMEOUT });
+  expect(sent.figma).toEqual([{ url: figmaUrl }]);
+  expect(sent.confluence).toEqual([{ url: specUrl }]);
+  await expect(page.getByTestId("quick-design")).toContainText("figma-1-43.png");
+  await expect(page.getByTestId("quick-spec-title")).toContainText("SPEC-OMIP-01");
+  await expect(page.getByTestId("quick-spec-text")).toHaveValue(/오늘 언제 나가세요/);
+  await expect(page.getByTestId("quick-figma-pending")).toHaveCount(0);
   expect(sent.prepare[0]).toContain('"mode":"design"');
   expect(sent.prepare[0]).toContain('"image_ids":["ref-1","img-1"]');
   expect(sent.prepare[0]).toContain('"reference_id":"ref-1"');
   expect(sent.prepare[0]).toContain("오늘 언제 나가세요");
+  expect(sent.analyze).toBe(0); // AI 전송은 확인 뒤
+
+  // 취소 후 다시 분석하기: 같은 링크는 다시 가져오지 않음
+  await page.getByTestId("quick-cancel").click();
+  await page.getByTestId("quick-analyze").click();
+  await expect(page.getByTestId("quick-confirm")).toBeVisible({ timeout: PREPARE_TIMEOUT });
+  expect(sent.figma).toHaveLength(1);
+  expect(sent.confluence).toHaveLength(1);
 });
 
 test("E2E-30 영상을 넣으면 고른 장면 1장을 캡쳐로 쓴다 (영상은 보내지 않음)", async ({ page }) => {

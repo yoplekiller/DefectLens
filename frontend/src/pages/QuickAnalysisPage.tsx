@@ -27,7 +27,7 @@ const DEFAULT_MAX_SPEC = 20000;
 type Phase =
   | { kind: "idle" }
   | { kind: "busy"; text: string }
-  | { kind: "confirm"; summary: AiPrepareSummary; label: string }
+  | { kind: "confirm"; summary: AiPrepareSummary; label: string; specChars: number }
   | { kind: "result"; response: AiAnalyzeResponse; capture: ImageDoc };
 
 const inputCls =
@@ -35,7 +35,7 @@ const inputCls =
 
 /**
  * 간단 분석: ① 시안(피그마 링크/PNG) ② 기획서(Confluence 링크/붙여넣기) ③ 캡쳐(사진/영상 장면) → 분석하기 한 번.
- * 외부 호출은 사용자가 '가져오기'·'보내기'를 누를 때만 한다. 결과는 '편집기에서 열기'로 기존 편집기에 넘긴다.
+ * 링크는 '분석하기'를 누를 때 가져오고(피그마·Confluence), AI 전송은 확인 화면의 '보내기' 뒤에만 한다. 결과는 '편집기에서 열기'로 기존 편집기에 넘긴다.
  */
 export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"]) => void }) {
   const { state, dispatch, style } = useWorkspace();
@@ -48,26 +48,46 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
   const [specText, setSpecText] = useState("");
   const [capture, setCapture] = useState<ImageDoc | null>(null);
   const [video, setVideo] = useState<{ url: string; name: string } | null>(null);
-  const [busySlot, setBusySlot] = useState<"figma" | "spec" | "frame" | null>(null);
+  const [busySlot, setBusySlot] = useState<"figma" | "frame" | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
+  // 지금 칸에 들어 있는 시안·기획서가 어느 링크에서 왔는지. 링크가 바뀌었거나 칸이 비었으면 분석하기 때 다시 가져온다.
+  const [figmaFrom, setFigmaFrom] = useState<string | null>(null);
+  const [specFrom, setSpecFrom] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void fetchAiStatus().then((s) => alive && setAi(s));
-    void fetchSourcesStatus().then((s) => alive && setSources(s));
+    const refresh = () => {
+      void fetchAiStatus().then((s) => alive && setAi(s));
+      void fetchSourcesStatus().then((s) => alive && setSources(s));
+    };
+    refresh();
+    // 서버를 다시 켜거나 토큰을 설정한 뒤 이 탭으로 돌아오면 새 상태를 반영
+    window.addEventListener("focus", refresh);
     return () => {
       alive = false;
+      window.removeEventListener("focus", refresh);
     };
   }, []);
 
   useEffect(() => () => void (video && URL.revokeObjectURL(video.url)), [video]);
 
   const maxSpec = sources?.max_spec_chars ?? DEFAULT_MAX_SPEC;
-  const plan = planQuick({ hasDesign: !!design, hasCapture: !!capture, specText, maxSpecChars: maxSpec });
+  const figmaLink = !!sources?.figma && !!figmaUrl.trim();
+  const specLink = !!sources?.confluence && !!specUrl.trim();
+  const needFigma = figmaLink && (figmaUrl.trim() !== figmaFrom || !design);
+  const needSpec = specLink && (specUrl.trim() !== specFrom || !specText.trim());
+  const plan = planQuick({
+    hasDesign: !!design,
+    hasCapture: !!capture,
+    specText,
+    maxSpecChars: maxSpec,
+    designLink: needFigma,
+    specLink: needSpec,
+  });
   const aiReady = ai !== "loading" && ai?.available;
 
-  const run = async (slot: "figma" | "spec" | "frame", fn: () => Promise<void>) => {
+  const run = async (slot: "figma" | "frame", fn: () => Promise<void>) => {
     setError(null);
     setBusySlot(slot);
     try {
@@ -79,20 +99,12 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
     }
   };
 
-  const importFigma = () =>
+  const openDesignFile = (f: File) =>
     run("figma", async () => {
-      const { blob, name } = await fetchFigmaFrame(figmaUrl.trim());
-      setDesign(await loadImageFile(blob, name));
+      setDesign(await loadImageFile(f, f.name));
+      setFigmaUrl("");
+      setFigmaFrom(null);
     });
-
-  const importSpec = () =>
-    run("spec", async () => {
-      const page = await fetchConfluencePage(specUrl.trim());
-      setSpecTitle(page.title);
-      setSpecText(page.text);
-    });
-
-  const openDesignFile = (f: File) => run("figma", async () => setDesign(await loadImageFile(f, f.name)));
 
   const openCaptureFile = (f: File) => {
     if (isVideoFile(f)) {
@@ -115,23 +127,46 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
       setCapture(await loadImageFile(blob, frameName(video.name, el.currentTime)));
     });
 
+  /** 분석하기: 아직 안 가져온 링크를 먼저 가져오고(피그마·Confluence만, AI 아님) → 보낼 내용 확인 화면. AI 전송은 확인 뒤. */
   const prepare = async () => {
     if (!plan.ok || !capture) return;
     setError(null);
-    setPhase({ kind: "busy", text: "보낼 내용을 만드는 중…" });
     try {
-      const full = (d: ImageDoc) => ({ x: 0, y: 0, width: d.width, height: d.height });
+      let d = design;
+      let text = specText;
+      if (needFigma) {
+        setPhase({ kind: "busy", text: "피그마에서 시안을 가져오는 중…" });
+        const url = figmaUrl.trim();
+        const { blob, name } = await fetchFigmaFrame(url);
+        d = await loadImageFile(blob, name);
+        setDesign(d);
+        setFigmaFrom(url);
+      }
+      if (needSpec) {
+        setPhase({ kind: "busy", text: "Confluence에서 기획서를 가져오는 중…" });
+        const url = specUrl.trim();
+        const page = await fetchConfluencePage(url);
+        text = page.text;
+        setSpecText(page.text);
+        setSpecTitle(page.title);
+        setSpecFrom(url);
+      }
+      // 가져온 실제 내용으로 다시 판단(예: 가져온 기획서가 너무 김)
+      const final = planQuick({ hasDesign: !!d, hasCapture: true, specText: text, maxSpecChars: maxSpec });
+      if (!final.ok) throw new Error(final.reason);
+      setPhase({ kind: "busy", text: "보낼 내용을 만드는 중…" });
+      const full = (x: ImageDoc) => ({ x: 0, y: 0, width: x.width, height: x.height });
       const images: { id: string; blob: Blob }[] = [];
-      if (plan.mode === "design" && design) images.push({ id: REFERENCE_ID, blob: (await renderForAI(design, [], full(design))).blob });
+      if (final.mode === "design" && d) images.push({ id: REFERENCE_ID, blob: (await renderForAI(d, [], full(d))).blob });
       images.push({ id: CAPTURE_ID, blob: (await renderForAI(capture, [], full(capture))).blob });
       const empty = { title: "", steps: [], expected: "", actual: "" };
       const summary = await aiPrepare(
         images,
         empty,
-        plan.mode === "design" ? { mode: "design", referenceId: REFERENCE_ID } : { mode: "spec" },
-        plan.spec,
+        final.mode === "design" ? { mode: "design", referenceId: REFERENCE_ID } : { mode: "spec" },
+        final.spec,
       );
-      setPhase({ kind: "confirm", summary, label: plan.label });
+      setPhase({ kind: "confirm", summary, label: final.label, specChars: final.spec.length });
     } catch (e) {
       setError((e as Error).message);
       setPhase({ kind: "idle" });
@@ -176,9 +211,8 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
             onChange={setFigmaUrl}
             placeholder="https://www.figma.com/design/…?node-id=…"
             enabled={!!sources?.figma}
-            offHint="피그마 토큰(DEFECTLENS_FIGMA_TOKEN)이 설정되지 않아 링크 가져오기가 꺼져 있습니다. PNG 파일로 넣을 수 있습니다."
-            busy={busySlot === "figma"}
-            onFetch={importFigma}
+            offHint="피그마 토큰(DEFECTLENS_FIGMA_TOKEN)이 설정되지 않아 링크는 아직 쓸 수 없습니다. PNG 파일로 넣을 수 있습니다."
+            pending={needFigma}
             testId="quick-figma"
           />
           <Preview doc={design} empty="시안 없음" testId="quick-design-preview" onClear={() => setDesign(null)} />
@@ -191,9 +225,8 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
             onChange={setSpecUrl}
             placeholder={sources?.confluence_site ? `https://${sources.confluence_site}/wiki/…/pages/…` : "https://….atlassian.net/wiki/…/pages/…"}
             enabled={!!sources?.confluence}
-            offHint="Confluence 설정(DEFECTLENS_CONFLUENCE_SITE·EMAIL·TOKEN)이 없어 링크 가져오기가 꺼져 있습니다. 본문을 아래에 붙여넣을 수 있습니다."
-            busy={busySlot === "spec"}
-            onFetch={importSpec}
+            offHint="Confluence 설정(DEFECTLENS_CONFLUENCE_SITE·EMAIL·TOKEN)이 없어 링크는 아직 쓸 수 없습니다. 본문을 아래에 붙여넣을 수 있습니다."
+            pending={needSpec}
             testId="quick-confluence"
           />
           {specTitle && (
@@ -270,7 +303,7 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
                   {img.image_id === REFERENCE_ID ? "시안" : "캡쳐"} {img.width}×{img.height}px
                 </li>
               ))}
-              {plan.ok && plan.spec && <li>기획서 {plan.spec.length.toLocaleString()}자</li>}
+              {phase.specChars > 0 && <li>기획서 {phase.specChars.toLocaleString()}자</li>}
               <li>가림 처리 없음 — 캡쳐에 개인정보가 있으면 취소하고 "이미지 편집"에서 가린 뒤 보내세요</li>
               {phase.summary.cached && <li>같은 내용의 이전 결과가 있어 다시 호출하지 않습니다</li>}
             </ul>
@@ -313,31 +346,29 @@ function LinkRow(props: {
   placeholder: string;
   enabled: boolean;
   offHint: string;
-  busy: boolean;
-  onFetch: () => void;
+  pending: boolean;
   testId: string;
 }) {
   return (
     <div className="space-y-1">
-      <div className="flex gap-2">
-        <input
-          data-testid={`${props.testId}-url`}
-          aria-label="링크"
-          className={inputCls}
-          placeholder={props.placeholder}
-          value={props.value}
-          disabled={!props.enabled}
-          onChange={(e) => props.onChange(e.target.value)}
-        />
-        <Button className="shrink-0 whitespace-nowrap" data-testid={`${props.testId}-fetch`} disabled={!props.enabled || !props.value.trim() || props.busy} onClick={props.onFetch}>
-          {props.busy ? "가져오는 중…" : "가져오기"}
-        </Button>
-      </div>
-      {!props.enabled && (
+      <input
+        data-testid={`${props.testId}-url`}
+        aria-label="링크"
+        className={inputCls}
+        placeholder={props.placeholder}
+        value={props.value}
+        disabled={!props.enabled}
+        onChange={(e) => props.onChange(e.target.value)}
+      />
+      {!props.enabled ? (
         <p className="text-xs text-slate-500" data-testid={`${props.testId}-off`}>
           {props.offHint}
         </p>
-      )}
+      ) : props.pending ? (
+        <p className="text-xs text-blue-700 dark:text-blue-300" data-testid={`${props.testId}-pending`}>
+          분석하기를 누르면 이 링크에서 가져옵니다
+        </p>
+      ) : null}
     </div>
   );
 }

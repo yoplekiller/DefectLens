@@ -30,6 +30,12 @@ describe("planQuick", () => {
     expect(planQuick({ ...base, specText: "제목: 오늘 언제 나가세요?" })).toMatchObject({ ok: true, mode: "spec" });
   });
 
+  it("아직 안 가져온 링크만 있어도 기준으로 본다", () => {
+    expect(planQuick({ ...base, specLink: true })).toMatchObject({ ok: true, mode: "spec", label: "기획서와 비교" });
+    expect(planQuick({ ...base, designLink: true, specLink: true })).toMatchObject({ ok: true, mode: "design", label: "시안 + 기획서와 비교" });
+    expect(planQuick({ ...base, hasCapture: false, designLink: true }).ok).toBe(false);
+  });
+
   it("기획서 길이: 최대와 같으면 통과, 1자 넘으면 거부", () => {
     expect(planQuick({ ...base, specText: "가".repeat(100) }).ok).toBe(true);
     const p = planQuick({ ...base, specText: "가".repeat(101) });
