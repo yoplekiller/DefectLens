@@ -5,9 +5,14 @@
 ## 1. 지금 상태 한 줄
 Step 8 **코드만** 완료: Anthropic 제공자(`backend/defectlens/ai/anthropic_provider.py`, 픽셀 좌표 요청 → 0~1 변환). 가짜 클라이언트로만 검증(pytest 180). **실제 API 호출·IoU 실측은 안 함 — 인증(`ant auth login` 또는 `ANTHROPIC_API_KEY`) + 결제 필요.** 실측 명령은 `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래.
 
+### 2026-12-06 추가: E2E 간헐 실패 수정 — 브랜치 `fix/e2e-flaky` f67984b (main에서 분기, **병합 결정 대기**)
+- 5분 체크에서 test.ps1이 E2E-20 실패 → 원인: AI 패널이 상태 응답 뒤 그려지며 비교 미리보기를 밀어냄. E2E-14는 병렬 부하에서 전송 준비가 최대 약 7.3초(5초 한도 초과)
+- 상세·측정값: `docs/changes/2026-12-06-e2e-flaky.md` (그 브랜치에 있음)
+- **이 브랜치(feat/anthropic-provider)에는 아직 수정이 없음** → 병합 전엔 test.ps1이 가끔 실패할 수 있음. 병합 순서 추천: fix/e2e-flaky → main, 그다음 feat/anthropic-provider
+
 ### 다음 세션(2026-12-07) 여기서부터
 1. 5분 체크(아래) — 브랜치 `feat/anthropic-provider`, 커밋 `ff3081e` 이후 변경 없는지, `test.ps1` ALL PASSED
-2. 사용자 결정: `feat/anthropic-provider` → main 병합 여부
+2. 사용자 결정: `fix/e2e-flaky`, `feat/anthropic-provider` → main 병합 여부
 3. 사용자 작업: `ant auth login`(또는 `ANTHROPIC_API_KEY`) + 결제 + Console 월 지출 한도
 4. 인증 확인 후 Haiku 5.5로 평가 실측(명령: `docs/changes/2026-12-06-anthropic-provider.md` 맨 아래) → 보고서 토큰·비용 보고 Sonnet/Opus 비교 여부 결정
 5. 실측 결과로 changes·AI_USAGE·README 수치 갱신(측정한 값만)
@@ -29,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1  # 앱 실행 → htt
 - [ ] `feat/anthropic-provider` → main 병합 여부
 - [ ] Anthropic 인증(`ant auth login` 권장, 또는 API 키) + Console 월 지출 한도
 - [ ] 실제 앱 스크린샷 2장(정상·결함)으로 비교 모드·무시 영역 직접 확인 (개발자가 하기로 함)
-- [ ] test.ps1 1회 E2E 실패(2026-12-05, 원인 미확인) 재발 여부
+- [x] test.ps1 1회 E2E 실패(2026-12-05) → 2026-12-06 재발, 원인 2건 확인·수정(`fix/e2e-flaky`). 12-05 실패가 둘 중 어느 것인지는 확인 불가
 - [ ] 합성 결함 5종(토스트·깨진 이미지·버튼 누락·글자 넘침·카드 겹침)이 QA 관점에서 대표적인지 검토
 
 ### B. 사용자 수동 검증 (README "사용자 수동 검증 항목")
