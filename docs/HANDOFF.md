@@ -1,6 +1,6 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-08 · main = 5db8815 · 작업 브랜치 `feat/external-toggle`(← `feat/quick-analysis` ← `feat/design-slots` ← `feat/gemini-provider` ← `feat/design-compare`, 다섯 다 main 미병합) · 원격 저장소 없음(push 안 함)
+> 마지막 갱신: 2026-12-08 · main = 5db8815 · 작업 브랜치 `feat/external-toggle`(← `feat/quick-analysis` ← `feat/design-slots` ← `feat/gemini-provider` ← `feat/design-compare`, 다섯 다 main 미병합) · 원격 https://github.com/yoplekiller/DefectLens (**public**, 12-08 전 브랜치 push)
 
 ## 1. 지금 상태 한 줄
 **Gemini 제공자 추가 + 이 프로젝트 첫 실제 AI 실측 완료** (`feat/gemini-provider`, 2026-12-07). `gemini-3.8-flash`, 합성 24건씩: 티켓 탐지 85.0%·IoU 0.775, **시안 비교 탐지 93.8%·IoU 0.912**, 정상 화면 정확도 둘 다 100%. 같은 '버튼 누락'이 캡쳐만 50% → 시안 비교 100%. pytest 216. 상세 `docs/changes/2026-12-07-gemini-provider.md`.
@@ -14,9 +14,7 @@
 
 ### 다음 세션(2026-12-08) 여기서부터
 1. ✅ 5분 체크(12-08 ALL PASSED)
-2. **GitHub push(사용자)**: 원격 없음. 12-07 사용자가 push 요청 → Claude의 `gh repo create`가 권한 검사에서 거부됨. 비공개로 직접:
-   `gh repo create yoplekiller/DefectLens --private --source . --remote origin` → `git push -u origin --all`
-   (히스토리 점검 12-07: 실제 Gemini·Atlassian 키 없음, `figd_secret`은 테스트용 가짜 값)
+2. ✅ GitHub push(12-08): 사용자가 public 저장소 생성 → Claude가 히스토리 키 점검(가짜 테스트 값만) 후 `git push -u origin --all`. 한 번에 브랜치 3개 초과 push는 Actions가 안 돌아서 다음 커밋으로 첫 CI 실행
 3. **환경변수(사용자)**: `GEMINI_API_KEY`, `DEFECTLENS_AI_PROVIDER=gemini`, `DEFECTLENS_CONFLUENCE_SITE/EMAIL/TOKEN`(AutoTC Atlassian 토큰 그대로 쓰기로 결정) → `setx`. 그 뒤 저장소 루트 `.env` 삭제. 12-07엔 Claude가 서버 프로세스에만 넘겨 실행했음(재시작하면 사라짐)
 4. 사용자: 간단 분석에서 실제로 써 보기(피그마 PNG + Confluence URL + 캡쳐 → 분석하기 → 보내기). 외부 전송은 서버 켤 때마다 꺼짐 → ✅ 12-08 왼쪽 아래 "켜기" 버튼으로 켬
 5. 피그마 토큰(사용자 발급) → `DEFECTLENS_FIGMA_TOKEN` → 피그마 URL 실제 연결 확인(실호출 0회)
