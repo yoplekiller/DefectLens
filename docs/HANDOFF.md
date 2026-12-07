@@ -1,6 +1,6 @@
 # 작업 인수인계 — 다음 세션 시작점
 
-> 마지막 갱신: 2026-12-08 · main = 5db8815 · 작업 브랜치 `feat/external-toggle`(← `feat/quick-analysis` ← `feat/design-slots` ← `feat/gemini-provider` ← `feat/design-compare`, 다섯 다 main 미병합) · 원격 https://github.com/yoplekiller/DefectLens (**public**, 12-08 전 브랜치 push)
+> 마지막 갱신: 2026-12-08 · **main = 41e46b2 (작업 브랜치 전부 병합)** · 원격 https://github.com/yoplekiller/DefectLens (**public**, 원격엔 main만 — 병합된 16개 브랜치 삭제, 로컬 브랜치는 기록용으로 남김) · CI 초록(수동 실행 run 47840314527, E2E 32 passed·flaky 0)
 
 ## 1. 지금 상태 한 줄
 **Gemini 제공자 추가 + 이 프로젝트 첫 실제 AI 실측 완료** (`feat/gemini-provider`, 2026-12-07). `gemini-3.8-flash`, 합성 24건씩: 티켓 탐지 85.0%·IoU 0.775, **시안 비교 탐지 93.8%·IoU 0.912**, 정상 화면 정확도 둘 다 100%. 같은 '버튼 누락'이 캡쳐만 50% → 시안 비교 100%. pytest 216. 상세 `docs/changes/2026-12-07-gemini-provider.md`.
@@ -18,7 +18,9 @@
 3. **환경변수(사용자)**: `GEMINI_API_KEY`, `DEFECTLENS_AI_PROVIDER=gemini`, `DEFECTLENS_CONFLUENCE_SITE/EMAIL/TOKEN`(AutoTC Atlassian 토큰 그대로 쓰기로 결정) → `setx`. 그 뒤 저장소 루트 `.env` 삭제. 12-07엔 Claude가 서버 프로세스에만 넘겨 실행했음(재시작하면 사라짐)
 4. 사용자: 간단 분석에서 실제로 써 보기(피그마 PNG + Confluence URL + 캡쳐 → 분석하기 → 보내기). 외부 전송은 서버 켤 때마다 꺼짐 → ✅ 12-08 왼쪽 아래 "켜기" 버튼으로 켬
 5. 피그마 토큰(사용자 발급) → `DEFECTLENS_FIGMA_TOKEN` → 피그마 URL 실제 연결 확인(실호출 0회)
-6. 사용자 결정: 브랜치 병합 `design-compare → gemini-provider → design-slots → quick-analysis → external-toggle` (선형, external-toggle 하나를 main에 ff 해도 됨)
+6. ✅ 브랜치 병합(12-08, external-toggle까지 main ff)
+7. **push로 Actions가 안 돎**(원인 미확인) → 지금은 `gh workflow run ci.yml --ref main`으로 수동 실행. 사용자가 GitHub Actions 탭 한 번 열어보기. 상세 `docs/changes/2026-12-08-ci-first-run.md`
+8. E2E-05(클립보드) CI 1회 flaky — 원인 미조사
 - 남은 작은 것: 간단 분석엔 자르기·마스킹 없음, 확인 화면 "자르기" 줄이 시안 자르기 안 보여줌, "예상 비용" JSON 그대로, spec 방식 정확도 미측정(1회만)
 
 ## 2. 시작할 때 5분 체크
