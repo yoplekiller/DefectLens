@@ -153,7 +153,7 @@ export function SettingsPage({ theme, setTheme, health }: { theme: ThemePref; se
       <section>
         <SectionTitle>AI 사용</SectionTitle>
         <p className="text-sm text-slate-700 dark:text-slate-300">
-          외부 AI 전송은 서버를 켤 때마다 <strong>꺼짐</strong>으로 시작하고, 지금 상태는 왼쪽 아래에 표시됩니다. 켜고 끄는 화면 버튼은 아직 없습니다(백엔드 API로만 전환).
+          외부 AI 전송은 서버를 켤 때마다 <strong>꺼짐</strong>으로 시작하고, 지금 상태와 켜기/끄기 버튼은 왼쪽 아래에 있습니다(외부 AI 제공자가 설정된 경우에만 켤 수 있음).
           켜져 있어도 보낼 때마다 보낼 내용을 확인받습니다. API Key·토큰은 백엔드 환경변수로만 설정합니다.
         </p>
         <p className="mt-1 text-sm text-slate-700 dark:text-slate-300" data-testid="ai-provider">

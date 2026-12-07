@@ -3,6 +3,7 @@ import { Button } from "../components/ui";
 import {
   aiAnalyze,
   aiPrepare,
+  AI_STATUS_EVENT,
   fetchAiStatus,
   fetchConfluencePage,
   fetchFigmaFrame,
@@ -64,9 +65,11 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
     refresh();
     // 서버를 다시 켜거나 토큰을 설정한 뒤 이 탭으로 돌아오면 새 상태를 반영
     window.addEventListener("focus", refresh);
+    window.addEventListener(AI_STATUS_EVENT, refresh);
     return () => {
       alive = false;
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(AI_STATUS_EVENT, refresh);
     };
   }, []);
 

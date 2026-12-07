@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, SectionTitle, formatBytes } from "../../components/ui";
-import { aiAnalyze, aiPrepare, fetchAiStatus, type AiAnalyzeResponse, type AiGateStatus, type AiIssue, type AiPrepareSummary } from "../../core/api";
+import { AI_STATUS_EVENT, aiAnalyze, aiPrepare, fetchAiStatus, type AiAnalyzeResponse, type AiGateStatus, type AiIssue, type AiPrepareSummary } from "../../core/api";
 import { outputRegion } from "../annotation-editor/crop";
 import type { Box } from "../annotation-editor/geometry";
 import { useWorkspace } from "../annotation-editor/WorkspaceContext";
@@ -70,9 +70,13 @@ export function AiSendPanel({ issue }: { issue: AiIssue }) {
 
   useEffect(() => {
     let alive = true;
-    void fetchAiStatus().then((s) => alive && setStatus(s));
+    const refresh = () => void fetchAiStatus().then((s) => alive && setStatus(s));
+    refresh();
+    // 왼쪽 아래에서 외부 전송을 켜고 끄면 이 패널도 바로 반영
+    window.addEventListener(AI_STATUS_EVENT, refresh);
     return () => {
       alive = false;
+      window.removeEventListener(AI_STATUS_EVENT, refresh);
     };
   }, []);
 

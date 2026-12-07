@@ -112,6 +112,22 @@ export async function fetchAiStatus(): Promise<AiGateStatus | null> {
   }
 }
 
+/** 외부 AI 전송 켜기/끄기가 바뀌었을 때 열린 화면들이 상태를 다시 읽도록 알리는 이벤트 이름. */
+export const AI_STATUS_EVENT = "defectlens:ai-status";
+
+/** 외부 AI 전송 켜기/끄기. 서버가 바뀐 상태를 돌려준다. 제공자가 외부가 아니면 409. */
+export async function setAiExternal(enabled: boolean): Promise<AiGateStatus> {
+  const res = await fetch("/api/ai/external", {
+    method: "PUT",
+    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) await failDetail(res, "외부 AI 전송 전환 실패");
+  const status = (await res.json()) as AiGateStatus;
+  window.dispatchEvent(new Event(AI_STATUS_EVENT));
+  return status;
+}
+
 /** ticket: 캡쳐 + 티켓. design: 기준 시안(referenceId) + 캡쳐 — 표시는 캡쳐에만. spec: 캡쳐 + 기획서 본문. */
 export type AiMode = { mode: "ticket" } | { mode: "design"; referenceId: string } | { mode: "spec" };
 
