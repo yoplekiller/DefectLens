@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // One throw-away evidence folder per run, outside the repo and outside OneDrive.
 // Set on process.env so worker processes see the same value.
-process.env.DL_E2E_DATA ??= path.join(os.tmpdir(), `defectlens-e2e-${Date.now()}`);
+// realpathSync.native: GitHub Windows 러너의 os.tmpdir()는 8.3 짧은 이름(C:\Users\RUNNER~1\...)이라
+// 백엔드가 돌려주는 긴 경로(C:\Users\runneradmin\...)와 글자가 달라 E2E-06 경로 비교가 실패했음(2026-12-08 첫 CI).
+process.env.DL_E2E_DATA ??= path.join(fs.realpathSync.native(os.tmpdir()), `defectlens-e2e-${Date.now()}`);
 
 const BACKEND_PORT = 8766;
 const FRONTEND_PORT = 5174;
