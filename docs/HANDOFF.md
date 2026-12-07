@@ -19,7 +19,7 @@
 4. 사용자: 간단 분석에서 실제로 써 보기(피그마 PNG + Confluence URL + 캡쳐 → 분석하기 → 보내기). 외부 전송은 서버 켤 때마다 꺼짐 → ✅ 12-08 왼쪽 아래 "켜기" 버튼으로 켬
 5. 피그마 토큰(사용자 발급) → `DEFECTLENS_FIGMA_TOKEN` → 피그마 URL 실제 연결 확인(실호출 0회)
 6. ✅ 브랜치 병합(12-08, external-toggle까지 main ff)
-7. **push로 Actions가 안 돎**(원인 미확인) → 지금은 `gh workflow run ci.yml --ref main`으로 수동 실행. 사용자가 GitHub Actions 탭 한 번 열어보기. 상세 `docs/changes/2026-12-08-ci-first-run.md`
+7. **push로 Actions가 안 돎**(원인 미확인) → 지금은 `gh workflow run ci.yml --ref main`으로 수동 실행. 12-08 사용자가 Actions 탭 확인함 → 이 커밋 push로 자동 실행 여부 확인. 상세 `docs/changes/2026-12-08-ci-first-run.md`
 8. E2E-05(클립보드) CI 1회 flaky — 원인 미조사
 - 남은 작은 것: 간단 분석엔 자르기·마스킹 없음, 확인 화면 "자르기" 줄이 시안 자르기 안 보여줌, "예상 비용" JSON 그대로, spec 방식 정확도 미측정(1회만)
 
