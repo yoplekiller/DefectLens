@@ -12,6 +12,8 @@
 
 - **2026-12-08 외부 AI 전송 켜기/끄기 버튼**(`feat/external-toggle`, `docs/changes/2026-12-08-external-toggle.md`): 왼쪽 아래, 외부 제공자일 때만 활성, 전환 즉시 간단 분석·전송 패널 반영. test.ps1 ALL PASSED(E2E 32). 육안·실제 gemini 서버 확인은 안 함.
 
+- **2026-12-08 실제 사용 점검(Claude, 브라우저)**: 간단 분석 전 과정(켜기→Confluence 자동 가져오기→확인 화면→gemini 전송→결과 3건→편집기→끄기) 설계대로 동작. 결과 3건 정확, 단 제목·부제 문구·버튼 띄어쓰기 등 문구 차이 놓침(재현성은 1회라 미확인). 상세 `docs/AI_USAGE.md` 12-08 항목.
+
 ### 다음 세션(2026-12-08) 여기서부터
 1. ✅ 5분 체크(12-08 ALL PASSED)
 2. ✅ GitHub push(12-08): 사용자가 public 저장소 생성 → Claude가 히스토리 키 점검(가짜 테스트 값만) 후 `git push -u origin --all`. 한 번에 브랜치 3개 초과 push는 Actions가 안 돌아서 다음 커밋으로 첫 CI 실행
