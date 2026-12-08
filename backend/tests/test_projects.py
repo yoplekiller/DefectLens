@@ -154,6 +154,8 @@ def test_list_screens_finds_screens_inside_boards(token):
     got = figma.list_screens("CoJwTyQKsFvy2s1atuWCFe", None, client=fake_client(figma_api(NESTED_JSON)))
     names = [s.name for s in got]
     assert names[:7] == [f"화면{i}" for i in range(7)]  # 보드 안 묶음까지 내려가 화면 7개
+    # 제목·설명 + 휴대폰 화면을 감싼 프레임 → 안쪽 휴대폰 화면(3:i)을 저장, 이름은 바깥 것 (12-09 실제 파일에서 발견)
+    assert [(s.node_id, s.height) for s in got[:2]] == [("3:0", 760), ("3:1", 760)]
     assert "Header" not in names  # 낮은 제목 띠는 화면 아님
     assert "입력/기본" not in names  # 화면 안의 프레임까지는 내려가지 않음
     assert names[7:] == ["QA 메모"]  # 알려진 한계: 큰 메모 프레임은 화면으로 잡힘

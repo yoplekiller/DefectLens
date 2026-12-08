@@ -135,7 +135,16 @@ export function correlation(a: Float32Array, b: Float32Array): number {
 export interface ScreenScore {
   id: string;
   score: number;
+  /** 사진과 가로세로 모양이 너무 달라 비교하지 않음(맨 뒤로) */
+  shapeMismatch?: boolean;
 }
+
+/**
+ * 시안이 사진보다 이만큼 이상 '납작'하면(높이/폭 비율이 사진의 0.6배 미만) 비교하지 않는다.
+ * 2026-12-09 실제 파일: 가로로 긴 메모 상자(0.30)가 세로 휴대폰 사진(2.24)의 위 30%만 비교돼 98%로 1위가 됨 → 추가.
+ * 스크롤이 긴 시안(사진보다 길쭉)은 위쪽만 비교하면 되므로 허용.
+ */
+export const MIN_ASPECT_RATIO = 0.6;
 
 /** 두 화면이 비교하는 높이 비율: 짧은 쪽(높이/폭)에 맞춘다 */
 export function commonAspect(a: Rgba, b: Rgba): number {
@@ -144,12 +153,14 @@ export function commonAspect(a: Rgba, b: Rgba): number {
 
 /** 캡쳐와 모양이 비슷한 순서로 화면을 정렬한다 */
 export function rankScreens(capture: Rgba, screens: { id: string; img: Rgba }[]): ScreenScore[] {
+  const capAspect = capture.height / capture.width;
   return screens
-    .map(({ id, img }) => {
+    .map(({ id, img }): ScreenScore => {
+      if (img.height / img.width < capAspect * MIN_ASPECT_RATIO) return { id, score: -1, shapeMismatch: true };
       const aspect = commonAspect(capture, img);
       return { id, score: correlation(grayGrid(capture, aspect), grayGrid(img, aspect)) };
     })
-    .sort((x, y) => y.score - x.score);
+    .sort((x, y) => Number(!!x.shapeMismatch) - Number(!!y.shapeMismatch) || y.score - x.score);
 }
 
 /** 1위와 2위 점수 차가 이보다 작으면 "추천이 확실하지 않음"으로 보여준다 */

@@ -198,6 +198,23 @@ def _is_board(node: dict, depth: int = 0) -> bool:
     return depth < 2 and any(_is_board(c, depth + 1) for c in big)
 
 
+def _unwrap(node: dict) -> dict:
+    """제목·설명 글 + 휴대폰 화면 하나를 감싼 '설명 프레임'이면 안쪽 화면을 쓴다(이름은 바깥 것 유지).
+    2026-12-09 실제 파일(오늘뭐입지 정의서)에서 바깥 프레임을 저장해 제목·메모 글까지 비교되는 바람에 추천이 틀림 → 추가.
+    조건: 자식이 '화면 크기 프레임 1개 + 글(TEXT) 1개 이상'뿐이고, 그 프레임 폭이 바깥의 90% 이상·높이가 60% 이상.
+    (상단바·본문 프레임으로 이뤄진 보통 화면은 글 말고 다른 자식이 있어 해당 안 됨)"""
+    children = [c for c in node.get("children") or [] if isinstance(c, dict)]
+    kids = [c for c in children if c.get("type") in SCREEN_TYPES and _screen_sized(c)]
+    others = [c for c in children if c not in kids]
+    if len(kids) != 1 or not others or any(c.get("type") != "TEXT" for c in others):
+        return node
+    _, w, h = _box(node)
+    _, cw, ch = _box(kids[0])
+    if w and h and cw >= 0.9 * w and ch >= 0.6 * h and isinstance(kids[0].get("id"), str):
+        return {**kids[0], "name": node.get("name") or kids[0].get("name")}
+    return node
+
+
 def _collect(node: dict, page: str, out: list[Screen]) -> None:
     if len(out) >= MAX_SCREENS or not isinstance(node, dict):
         return
@@ -208,6 +225,7 @@ def _collect(node: dict, page: str, out: list[Screen]) -> None:
             _collect(c, child_page, out)
         return
     if t in SCREEN_TYPES and isinstance(node.get("id"), str):
+        node = _unwrap(node)
         _, w, h = _box(node)
         if w and h and (w < MIN_SIDE or h < MIN_SIDE):
             return  # 제목 띠·메모 같은 작은 프레임

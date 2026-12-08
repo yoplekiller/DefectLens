@@ -78,4 +78,12 @@ describe("화면 모양 비교", () => {
     const [top] = rankScreens(capture, [{ id: "long", img: longDesign }]);
     expect(top.score).toBeGreaterThan(0.9);
   });
+  it("가로로 납작한 시안(메모 상자 등)은 세로 사진과 비교하지 않고 맨 뒤로 보낸다 (12-09 실제 파일)", () => {
+    const capture = screen(36, 80, [[0, 0.1]]);
+    const memo = screen(290, 86, [[0, 1]]); // 위 30%만 비교하면 우연히 닮을 수 있는 가로 상자
+    const phone = screen(36, 80, [[0.6, 0.7]]);
+    const ranked = rankScreens(capture, [{ id: "memo", img: memo }, { id: "phone", img: phone }]);
+    expect(ranked.map((r) => r.id)).toEqual(["phone", "memo"]);
+    expect(ranked[1].shapeMismatch).toBe(true);
+  });
 });

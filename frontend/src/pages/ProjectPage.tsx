@@ -70,17 +70,44 @@ function when(iso?: string): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/**
+ * 추천용 작은 회색 비교 이미지. 투명 여백(피그마 그림자 영역)은 잘라내고, 남은 투명은 흰색으로 본다.
+ * 2026-12-09 실제 피그마 렌더가 그림자 때문에 사방 48px 투명 여백을 포함 → 검은 테두리로 읽혀 추천이 틀어짐 → 추가.
+ */
 async function toRgba(blob: Blob, width = RANK_WIDTH): Promise<Rgba> {
   const bmp = await createImageBitmap(blob);
-  const w = Math.min(width, bmp.width);
-  const h = Math.max(1, Math.round((bmp.height * w) / bmp.width));
+  const { x, y, w: cw, h: ch } = opaqueBox(bmp);
+  const w = Math.min(width, cw);
+  const h = Math.max(1, Math.round((ch * w) / cw));
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   const ctx = c.getContext("2d")!;
-  ctx.drawImage(bmp, 0, 0, w, h);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bmp, x, y, cw, ch, 0, 0, w, h);
   bmp.close();
   return { width: w, height: h, data: ctx.getImageData(0, 0, w, h).data };
+}
+
+/** 거의 불투명한(알파 ≥ 200) 픽셀이 있는 범위. 전부 투명하면 전체 */
+function opaqueBox(bmp: ImageBitmap): { x: number; y: number; w: number; h: number } {
+  const c = document.createElement("canvas");
+  c.width = bmp.width;
+  c.height = bmp.height;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(bmp, 0, 0);
+  const d = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+  let x0 = bmp.width, y0 = bmp.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < bmp.height; y++)
+    for (let x = 0; x < bmp.width; x++)
+      if (d[(y * bmp.width + x) * 4 + 3] >= 200) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+  return x1 < 0 ? { x: 0, y: 0, w: bmp.width, h: bmp.height } : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
 /**
@@ -436,7 +463,11 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
                     {(ranking ? ranking.map((r) => pool.screens.find((s) => s.node_id === r.id)!) : pool.screens).map((s) => (
                       <option key={s.node_id} value={s.node_id}>
                         {s.name}
-                        {scoreOf(s.node_id) !== undefined ? ` · 닮음 ${Math.round(scoreOf(s.node_id)! * 100)}%` : ""}
+                        {ranking?.find((r) => r.id === s.node_id)?.shapeMismatch
+                          ? " · 모양 다름"
+                          : scoreOf(s.node_id) !== undefined
+                            ? ` · 닮음 ${Math.round(scoreOf(s.node_id)! * 100)}%`
+                            : ""}
                       </option>
                     ))}
                   </select>
