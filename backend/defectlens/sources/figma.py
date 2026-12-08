@@ -78,6 +78,19 @@ def parse_figma_file_url(url: str) -> tuple[str, str | None]:
     return key, (node.replace("-", ":") if node else None)
 
 
+def _retry_text(value: str | None) -> str:
+    """Retry-After(초) → '약 N시간 뒤 다시 시도하세요'. 무료 요금제는 며칠 단위가 올 수 있다(2026-12 포럼 사례)."""
+    try:
+        sec = int(value or "")
+    except ValueError:
+        return " 잠시 후 다시 시도하세요"
+    if sec >= 86400:
+        return f" 약 {round(sec / 86400, 1)}일 뒤 다시 시도할 수 있습니다 (요금제 한도)"
+    if sec >= 3600:
+        return f" 약 {round(sec / 3600, 1)}시간 뒤 다시 시도할 수 있습니다"
+    return f" 약 {max(1, round(sec / 60))}분 뒤 다시 시도하세요"
+
+
 def _require_token() -> str:
     tok = token()
     if not tok:
@@ -95,7 +108,7 @@ def _api_get(client: httpx.Client, path: str, params: dict) -> dict:
     if r.status_code == 404:
         raise SourceError("피그마 파일을 찾을 수 없거나 이 토큰으로 볼 수 없습니다", 404)
     if r.status_code == 429:
-        raise SourceError("피그마 요청 한도에 걸렸습니다. 잠시 후 다시 시도하세요", 429)
+        raise SourceError(f"피그마 요청 한도에 걸렸습니다.{_retry_text(r.headers.get('Retry-After'))}", 429)
     if r.status_code != 200:
         raise SourceError(f"피그마 응답 오류 (HTTP {r.status_code})", 502)
     try:
@@ -136,12 +149,16 @@ def fetch_frame_png(link: FigmaLink, *, client: httpx.Client, max_bytes: int) ->
     return FigmaImage(data, f"figma-{link.node_id.replace(':', '-')}.png", info.width, info.height)
 
 
-# ---- 프로젝트: 파일 안의 화면(프레임) 목록과 작은 미리보기 ----
+# ---- 프로젝트: 파일 안의 화면(프레임) 찾기 + 한 번에 받아 오기 ----
+# 호출 수를 최소로: 불러오기 1번 = 파일 구조 1번 + 이미지 렌더 ceil(화면 수/RENDER_BATCH)번.
+# 받은 이미지는 프로젝트 폴더에 저장하고(분석은 저장본으로, 피그마 호출 0), 시안이 바뀌었을 때만 다시 불러온다.
 
-MAX_SCREENS = 200
-MAX_THUMBS = 60
-THUMB_SCALE = 0.25  # 360pt 폭 → 90px. 화면 추천(모양 비교)과 목록 표시에 충분
+MAX_SCREENS = 60
+RENDER_BATCH = 30
+TREE_DEPTH = 6  # 문서 → 페이지 → 보드 → 묶음 → 화면 → (화면 안 첫 층) : 화면이 보드 안에 묶인 파일도 찾기 위해
 SCREEN_TYPES = {"FRAME", "COMPONENT", "COMPONENT_SET"}
+CONTAINER_TYPES = {"FRAME", "SECTION", "GROUP"}
+MIN_SIDE = 200  # 이보다 낮은(또는 좁은) 프레임은 화면이 아니라 제목·메모 띠로 본다
 
 
 @dataclass(frozen=True)
@@ -153,58 +170,85 @@ class Screen:
     height: int | None
 
 
+def _box(node: dict) -> tuple[float, float, float]:
+    """(x, 폭, 높이). 값이 없으면 0"""
+    b = node.get("absoluteBoundingBox") or {}
+    num = lambda v: float(v) if isinstance(v, (int, float)) else 0.0  # noqa: E731
+    return num(b.get("x")), num(b.get("width")), num(b.get("height"))
+
+
+def _screen_sized(node: dict) -> bool:
+    _, w, h = _box(node)
+    return w >= MIN_SIDE and h >= MIN_SIDE
+
+
+def _is_board(node: dict, depth: int = 0) -> bool:
+    """화면 여러 개를 담은 보드(묶음 프레임)인가.
+    - 화면 크기 자식이 2개 이상 **옆으로** 늘어서 있으면(가로 범위 > 가장 넓은 자식 × 1.5) 보드
+    - 또는 자식 중에 그런 보드가 있으면(제목 띠 + 화면 묶음 + 메모를 세로로 쌓은 정의서 보드) 보드
+    화면 하나는 상단바·본문처럼 세로로 쌓이거나 작은 조각(타임라인 칸 등)이 옆으로 놓여 보드가 아니다.
+    2026-12-08: 처음엔 '자식 폭 합'으로 봤다가 상단바+본문(둘 다 전체 폭)을 보드로 오판 → 위치·크기 기준으로 바꿈."""
+    kids = [c for c in node.get("children") or [] if isinstance(c, dict) and c.get("type") in CONTAINER_TYPES]
+    big = [c for c in kids if _screen_sized(c)]
+    if len(big) >= 2:
+        xs = [_box(c) for c in big]
+        span = max(x + w for x, w, _ in xs) - min(x for x, _, _ in xs)
+        if span > 1.5 * max(w for _, w, _ in xs):
+            return True
+    return depth < 2 and any(_is_board(c, depth + 1) for c in big)
+
+
 def _collect(node: dict, page: str, out: list[Screen]) -> None:
-    """페이지(CANVAS)·섹션(SECTION) 아래의 최상위 프레임만 화면으로 본다. 프레임 안의 자식(버튼 등)은 화면이 아니다."""
     if len(out) >= MAX_SCREENS or not isinstance(node, dict):
         return
     t = node.get("type")
-    if t in SCREEN_TYPES and isinstance(node.get("id"), str):
-        box = node.get("absoluteBoundingBox") or {}
-        w, h = box.get("width"), box.get("height")
-        out.append(Screen(node["id"], str(node.get("name") or node["id"])[:120], page,
-                          round(w) if isinstance(w, (int, float)) else None,
-                          round(h) if isinstance(h, (int, float)) else None))
-        return
-    if t in ("DOCUMENT", "CANVAS", "SECTION"):
+    if t in ("DOCUMENT", "CANVAS", "SECTION") or (t in CONTAINER_TYPES and _is_board(node)):
         child_page = str(node.get("name") or "")[:120] if t == "CANVAS" else page
         for c in node.get("children") or []:
             _collect(c, child_page, out)
+        return
+    if t in SCREEN_TYPES and isinstance(node.get("id"), str):
+        _, w, h = _box(node)
+        if w and h and (w < MIN_SIDE or h < MIN_SIDE):
+            return  # 제목 띠·메모 같은 작은 프레임
+        out.append(Screen(node["id"], str(node.get("name") or node["id"])[:120], page,
+                          round(w) if w else None, round(h) if h else None))
 
 
 def list_screens(file_key: str, node_id: str | None, *, client: httpx.Client) -> list[Screen]:
-    """node-id가 있으면 그 페이지·섹션·프레임 아래만, 없으면 파일 전체의 화면.
-    depth=3: 문서 → 페이지 → (섹션 →) 프레임까지만 받는다(프레임 내부 레이어는 받지 않아 응답이 작다)."""
+    """node-id가 있으면 그 노드 아래만, 없으면 파일 전체의 화면. 피그마 호출 1번."""
     out: list[Screen] = []
     if node_id:
-        data = _api_get(client, f"/v1/files/{file_key}/nodes", {"ids": node_id, "depth": 2})
+        data = _api_get(client, f"/v1/files/{file_key}/nodes", {"ids": node_id, "depth": TREE_DEPTH - 1})
         doc = ((data.get("nodes") or {}).get(node_id) or {}).get("document")
         if not isinstance(doc, dict):
             raise SourceError("링크의 노드를 찾을 수 없습니다", 404)
-        _collect(doc, str(doc.get("name") or "") if doc.get("type") == "CANVAS" else "", out)
+        if doc.get("type") in SCREEN_TYPES and not _is_board(doc):
+            _, w, h = _box(doc)
+            out.append(Screen(doc["id"], str(doc.get("name") or doc["id"])[:120], "", round(w) or None, round(h) or None))
+        else:
+            _collect(doc, str(doc.get("name") or "") if doc.get("type") == "CANVAS" else "", out)
     else:
-        data = _api_get(client, f"/v1/files/{file_key}", {"depth": 3})
+        data = _api_get(client, f"/v1/files/{file_key}", {"depth": TREE_DEPTH})
         _collect(data.get("document") or {}, "", out)
     if not out:
         raise SourceError("이 링크 아래에 화면(프레임)이 없습니다. 화면들이 있는 페이지 링크를 넣으세요", 404)
     return out
 
 
-def fetch_thumbnails(file_key: str, node_ids: list[str], *, client: httpx.Client, max_bytes: int) -> dict[str, bytes]:
-    """화면 미리보기를 한 번의 렌더 요청으로 받는다. 렌더에 실패한 화면은 빠진다(전체 실패로 만들지 않음)."""
-    ids = [n for n in node_ids if _NODE.match(n)][:MAX_THUMBS]
-    if not ids:
-        return {}
-    data = _api_get(client, f"/v1/images/{file_key}", {"ids": ",".join(ids), "format": "png", "scale": THUMB_SCALE})
-    images = data.get("images") or {}
-    out: dict[str, bytes] = {}
-    for n in ids:
-        url = images.get(n)
-        if not url:
-            continue
-        try:
-            out[n], _ = _download_png(client, url, max_bytes)
-        except SourceError as e:
-            if e.status == 502 and "예상 밖의 주소" in e.message:
-                raise  # 이상한 주소는 한 장이라도 전체를 멈춘다
-            continue
+def fetch_screen_pngs(file_key: str, screens: list[Screen], *, client: httpx.Client, max_bytes: int) -> list[tuple[Screen, bytes]]:
+    """화면들을 RENDER_BATCH개씩 렌더 요청해 PNG로 받는다. 렌더에 실패한(빈) 화면만 빠진다."""
+    out: list[tuple[Screen, bytes]] = []
+    for i in range(0, len(screens), RENDER_BATCH):
+        batch = screens[i:i + RENDER_BATCH]
+        data = _api_get(client, f"/v1/images/{file_key}",
+                        {"ids": ",".join(s.node_id for s in batch), "format": "png", "scale": SCALE})
+        images = data.get("images") or {}
+        for s in batch:
+            url = images.get(s.node_id)
+            if url:
+                png, _ = _download_png(client, url, max_bytes)
+                out.append((s, png))
+    if not out:
+        raise SourceError("피그마가 화면 이미지를 하나도 만들지 못했습니다 (빈 프레임?)", 502)
     return out

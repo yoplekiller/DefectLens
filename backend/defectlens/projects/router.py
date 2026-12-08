@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import base64
-
-from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -19,10 +17,6 @@ class ProjectBody(BaseModel):
     figma_url: str = Field(default="", max_length=4096)
     spec_url: str = Field(default="", max_length=4096)
     skip_confirm: bool = False
-
-
-class ThumbsBody(BaseModel):
-    node_ids: list[str] = Field(default_factory=list, max_length=figma.MAX_THUMBS)
 
 
 def _store(request: Request) -> ProjectStore:
@@ -77,7 +71,10 @@ def _data(request: Request):
 def list_designs(request: Request, pid: str) -> dict:
     try:
         _store(request).get(pid)
-        return {"designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in designs.list_designs(_data(request), pid)]}
+        return {
+            "designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in designs.list_designs(_data(request), pid)],
+            "meta": designs.load_meta(_data(request), pid),
+        }
     except ProjectError as e:
         _fail(e)
 
@@ -96,10 +93,10 @@ async def put_designs(request: Request, pid: str, files: list[UploadFile] = File
             if len(data) > limit:
                 raise ProjectError(f"{designs.display_name(f.filename, 0)}: 파일이 너무 큽니다", 413)
             got.append((f.filename, data))
-        saved = designs.replace_designs(_data(request), pid, got)
+        saved = designs.replace_designs(_data(request), pid, got, source="upload")
     except ProjectError as e:
         _fail(e)
-    return {"designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in saved]}
+    return {"designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in saved], "meta": designs.load_meta(_data(request), pid)}
 
 
 @router.get("/{pid}/designs/{design_id}")
@@ -112,50 +109,26 @@ def get_design(request: Request, pid: str, design_id: str) -> FileResponse:
     return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
 
 
-@router.post("/{pid}/screens")
-def screens(request: Request, pid: str) -> dict:
-    """프로젝트 피그마 링크 아래의 화면 목록 (외부 호출: 피그마 토큰이 있을 때만).
-    외부 호출을 하므로 POST: 다른 사이트가 <img src>로 GET을 일으켜 피그마 호출을 시키지 못하게(헤더 검사는 POST에만 걸림)."""
+@router.post("/{pid}/figma-sync")
+def figma_sync(request: Request, pid: str) -> dict:
+    """피그마 링크 아래 화면들을 한 번에 받아 프로젝트 시안으로 저장(기존 시안 교체).
+    피그마 호출 = 파일 구조 1번 + 렌더 ceil(화면 수/30)번. 이후 분석은 저장본만 쓴다(호출 0)."""
     try:
         p = _store(request).get(pid)
         if not p.get("figma_url"):
-            return {"screens": []}
+            raise ProjectError("이 프로젝트에는 피그마 링크가 없습니다")
         key, node = figma.parse_figma_file_url(p["figma_url"])
         with _client(request) as client:
             found = figma.list_screens(key, node, client=client)
+            got = figma.fetch_screen_pngs(key, found, client=client, max_bytes=request.app.state.settings.max_upload_bytes)
+        saved = designs.replace_designs(
+            _data(request), pid, [(None, png) for _, png in got], source="figma", names=[s.name for s, _ in got]
+        )
     except (ProjectError, SourceError) as e:
         _fail(e)
-    return {"screens": [s.__dict__ for s in found], "truncated": len(found) >= figma.MAX_SCREENS}
-
-
-@router.post("/{pid}/thumbnails")
-def thumbnails(request: Request, pid: str, body: ThumbsBody) -> dict:
-    """화면 미리보기(작은 PNG, base64). 화면 추천과 목록 표시에 쓴다."""
-    try:
-        p = _store(request).get(pid)
-        if not p.get("figma_url"):
-            return {"thumbnails": {}}
-        key, _ = figma.parse_figma_file_url(p["figma_url"])
-        with _client(request) as client:
-            got = figma.fetch_thumbnails(key, body.node_ids, client=client, max_bytes=request.app.state.settings.max_upload_bytes)
-    except (ProjectError, SourceError) as e:
-        _fail(e)
-    return {"thumbnails": {k: base64.b64encode(v).decode() for k, v in got.items()}}
-
-
-@router.post("/{pid}/screens/{node_id}/image")
-def screen_image(request: Request, pid: str, node_id: str) -> Response:
-    """분석에 쓸 원본 크기 시안 PNG."""
-    try:
-        p = _store(request).get(pid)
-        if not p.get("figma_url"):
-            raise ProjectError("이 프로젝트에는 피그마 링크가 없습니다", 400)
-        key, _ = figma.parse_figma_file_url(p["figma_url"])
-        if not figma._NODE.match(node_id):
-            raise ProjectError("화면 id 형식이 아닙니다", 400)
-        with _client(request) as client:
-            img = figma.fetch_frame_png(figma.FigmaLink(key, node_id.replace("-", ":")), client=client,
-                                        max_bytes=request.app.state.settings.max_upload_bytes)
-    except (ProjectError, SourceError) as e:
-        _fail(e)
-    return Response(content=img.data, media_type="image/png", headers={"X-Source-Name": img.name, "Cache-Control": "no-store"})
+    return {
+        "designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in saved],
+        "meta": designs.load_meta(_data(request), pid),
+        "truncated": len(found) >= figma.MAX_SCREENS,
+        "skipped": len(found) - len(got),
+    }

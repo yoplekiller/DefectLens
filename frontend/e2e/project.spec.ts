@@ -59,21 +59,20 @@ const ANALYZE = {
 
 async function mock(page: Page, opts: { sources?: SourcesStatus; project?: Project } = {}) {
   const project = opts.project ?? PROJECT;
-  const sent = { prepare: [] as string[], analyze: 0, screens: 0, image: [] as string[], confluence: 0 };
+  const sent = { prepare: [] as string[], analyze: 0, sync: 0, confluence: 0 };
+  let synced = false; // 피그마 불러오기 전에는 저장된 시안 없음
+  const designs = () => (synced ? SCREENS.map((s, i) => ({ id: `00${i + 1}`, name: s.name, width: s.width, height: s.height })) : []);
   await page.route("**/api/ai/status", (r) => r.fulfill({ json: AI_STATUS }));
   await page.route("**/api/sources/status", (r) => r.fulfill({ json: opts.sources ?? ON }));
   await page.route("**/api/projects", (r) => r.fulfill({ json: { projects: [project] } }));
-  await page.route("**/api/projects/*/designs", (r) => r.fulfill({ json: { designs: [] } }));
-  await page.route("**/api/projects/*/screens", (r) => {
-    sent.screens++;
-    return r.fulfill({ json: { screens: SCREENS, truncated: false } });
-  });
-  await page.route("**/api/projects/*/thumbnails", (r) =>
-    r.fulfill({ json: { thumbnails: { "1:10": fs.readFileSync(LANDSCAPE).toString("base64"), "1:43": fs.readFileSync(PORTRAIT).toString("base64") } } }),
+  await page.route("**/api/projects/*/designs", (r) => r.fulfill({ json: { designs: designs(), meta: synced ? { source: "figma", updated_at: "2026-12-09T01:30:00+00:00" } : {} } }));
+  await page.route("**/api/projects/*/designs/*", (r) =>
+    r.fulfill({ body: fs.readFileSync(r.request().url().endsWith("/001") ? LANDSCAPE : PORTRAIT), contentType: "image/png" }),
   );
-  await page.route("**/api/projects/*/screens/*/image", (r) => {
-    sent.image.push(r.request().url());
-    return r.fulfill({ body: fs.readFileSync(PORTRAIT), contentType: "image/png", headers: { "X-Source-Name": "figma-1-43.png" } });
+  await page.route("**/api/projects/*/figma-sync", (r) => {
+    sent.sync++;
+    synced = true;
+    return r.fulfill({ json: { designs: designs(), skipped: 0, truncated: false } });
   });
   await page.route("**/api/sources/confluence", (r) => {
     sent.confluence++;
@@ -91,7 +90,7 @@ async function mock(page: Page, opts: { sources?: SourcesStatus; project?: Proje
   return sent;
 }
 
-test("E2E-33 토큰 없이: 프로젝트에 피그마 PNG를 넣고 → 사진 붙여넣기 → 맞는 화면 추천 → 분석 (실제 백엔드 저장)", async ({ page }) => {
+test("E2E-33 (토큰 없을 때 대안) 프로젝트에 피그마 PNG를 직접 넣고 → 사진 붙여넣기 → 맞는 화면 추천 → 분석 (실제 백엔드 저장)", async ({ page }) => {
   // 저장·PNG 보관은 실제 백엔드, AI만 가짜
   const sent = { prepare: [] as string[] };
   await page.route("**/api/ai/status", (r) => r.fulfill({ json: AI_STATUS }));
@@ -106,7 +105,7 @@ test("E2E-33 토큰 없이: 프로젝트에 피그마 PNG를 넣고 → 사진 �
   await page.getByTestId("project-new").click();
   await page.getByTestId("project-name").fill(name);
   await page.getByTestId("project-png-files").setInputFiles([LANDSCAPE, PORTRAIT]);
-  await expect(page.getByTestId("project-png-status")).toContainText("2장 선택");
+  await expect(page.getByTestId("project-png-status")).toContainText("2장 선택"); // 토큰 없을 때의 대안: PNG 직접 넣기
   await page.getByTestId("project-save").click();
   await expect(page.getByTestId("project-form")).toHaveCount(0);
   await expect(page.getByTestId("project-select").locator("option:checked")).toHaveText(name);
@@ -142,27 +141,29 @@ test("E2E-33 토큰 없이: 프로젝트에 피그마 PNG를 넣고 → 사진 �
   await expect(page.getByTestId("project-select").locator("option", { hasText: name })).toHaveCount(0);
 });
 
-test("E2E-34 (피그마 토큰이 있을 때) 링크 불러오기 → 사진 붙여넣기 → 비슷한 화면·기획서 부분 자동 추천 → 확인 후 보내기", async ({ page }) => {
+test("E2E-34 피그마 링크 → 불러오기 한 번(이 컴퓨터에 저장) → 사진 붙여넣기 → 화면·기획서 부분 자동 추천 → 확인 후 보내기", async ({ page }) => {
   const sent = await mock(page);
   await page.goto("/");
   await expect(page.getByTestId("project-plan")).toContainText("불러오기");
-  await expect(page.getByTestId("project-load")).toHaveText("기획서 불러오기");
   await page.getByTestId("project-load").click();
-  await expect(page.getByTestId("project-loaded")).toContainText("시안 2장");
+  await expect(page.getByTestId("project-loaded")).toContainText("시안 2장 (피그마");
   await expect(page.getByTestId("project-loaded")).toContainText("부분 3개");
-  expect(sent.screens).toBe(1);
+  expect(sent.sync).toBe(1);
+  // 저장됐으니 '불러오기'는 사라지고, 시안이 바뀌었을 때만 '피그마 다시 불러오기'
+  await expect(page.getByTestId("project-load")).toHaveCount(0);
+  await expect(page.getByTestId("project-figma-again")).toBeVisible();
 
   await pasteImage(page, DEFECT); // Ctrl+V
   await expect(page.getByTestId("project-capture-preview")).toBeVisible();
   // 세로 휴대폰 사진 → 세로 시안이 추천되고, 기획서는 화면 이름이 같은 부분
-  await expect(page.getByTestId("project-screen")).toHaveValue("1:43", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-screen")).toHaveValue("002", { timeout: TIMEOUT });
   await expect(page.getByTestId("project-section").locator("option:checked")).toHaveText(/4\.1 메인 화면/);
   await expect(page.getByTestId("project-screen-thumb")).toBeVisible();
 
   await page.getByTestId("project-analyze").click();
   await expect(page.getByTestId("project-confirm")).toBeVisible({ timeout: TIMEOUT });
   await expect(page.getByTestId("project-confirm")).toContainText('피그마 "① 메인 화면" + 기획서 "4.1 메인 화면"');
-  expect(sent.image[0]).toContain("/screens/1-43/image");
+  expect(sent.sync).toBe(1); // 분석은 저장본으로 — 피그마 다시 안 부름
   expect(sent.prepare[0]).toContain('"mode":"design"');
   expect(sent.prepare[0]).toContain("오늘 언제 나가세요");
   expect(sent.prepare[0]).not.toContain("표 3열"); // 고른 부분만 보낸다
@@ -172,6 +173,11 @@ test("E2E-34 (피그마 토큰이 있을 때) 링크 불러오기 → 사진 붙
   await expect(page.getByTestId("quick-findings")).toContainText("기획서: 오늘 언제 나가세요?");
   await expect(page.getByTestId("quick-box")).toHaveCount(1);
   expect(sent.analyze).toBe(1);
+
+  // 다시 불러오기는 피그마만 한 번 더
+  await page.getByTestId("project-figma-again").click();
+  await expect.poll(() => sent.sync).toBe(2);
+  expect(sent.confluence).toBe(1);
 });
 
 test("E2E-35 추천이 틀리면 바꿀 수 있고, 기획서만으로도 보낼 수 있다", async ({ page }) => {
@@ -179,17 +185,16 @@ test("E2E-35 추천이 틀리면 바꿀 수 있고, 기획서만으로도 보낼
   await page.goto("/");
   await page.getByTestId("project-load").click();
   await page.getByTestId("project-capture-file").setInputFiles(DEFECT);
-  await expect(page.getByTestId("project-screen")).toHaveValue("1:43", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-screen")).toHaveValue("002", { timeout: TIMEOUT });
 
   // 다른 화면으로 바꾸면 기획서 부분도 그 화면 이름으로 다시 추천
-  await page.getByTestId("project-screen").selectOption("1:10");
+  await page.getByTestId("project-screen").selectOption("001");
   await expect(page.getByTestId("project-section").locator("option:checked")).toHaveText(/4\.4 데스크톱 관리자/);
   // 시안 없이 기획서 전체
   await page.getByTestId("project-screen").selectOption("");
   await page.getByTestId("project-section").selectOption("-1");
   await page.getByTestId("project-analyze").click();
   await expect(page.getByTestId("project-confirm")).toBeVisible({ timeout: TIMEOUT });
-  expect(sent.image).toHaveLength(0);
   expect(sent.prepare[0]).toContain('"mode":"spec"');
   expect(sent.prepare[0]).toContain("표 3열");
 });
@@ -199,7 +204,7 @@ test("E2E-36 '확인 없이 바로 보내기' 프로젝트는 분석하기 한 �
   await page.goto("/");
   await page.getByTestId("project-load").click();
   await page.getByTestId("project-capture-file").setInputFiles(DEFECT);
-  await expect(page.getByTestId("project-screen")).toHaveValue("1:43", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-screen")).toHaveValue("002", { timeout: TIMEOUT });
   await expect(page.getByTestId("project-plan")).toContainText("바로 보냅니다");
   await page.getByTestId("project-analyze").click();
   await expect(page.getByTestId("quick-findings")).toContainText("제목 문구", { timeout: TIMEOUT });
@@ -216,5 +221,5 @@ test("E2E-37 토큰이 없으면 불러오기는 외부 호출 없이 이유만 
   await page.getByTestId("project-capture-file").setInputFiles(DEFECT);
   await expect(page.getByTestId("project-plan")).toContainText("비교할 피그마 화면이나 기획서가 없습니다");
   await expect(page.getByTestId("project-analyze")).toBeDisabled();
-  expect(sent.screens + sent.confluence + sent.prepare.length).toBe(0);
+  expect(sent.sync + sent.confluence + sent.prepare.length).toBe(0);
 });

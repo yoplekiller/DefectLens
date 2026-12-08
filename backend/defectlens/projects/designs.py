@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from datetime import datetime, timezone
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePath
 
@@ -64,7 +65,24 @@ def design_file(data_dir: Path, pid: str, design_id: str) -> tuple[Path, str]:
     raise ProjectError("시안을 찾을 수 없습니다", 404)
 
 
-def replace_designs(data_dir: Path, pid: str, files: list[tuple[str | None, bytes]]) -> list[Design]:
+def load_meta(data_dir: Path, pid: str) -> dict:
+    """어디서 넣었나(figma/upload)·언제. 없으면 빈 dict"""
+    f = _dir(data_dir, pid) / "designs" / "source.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def replace_designs(
+    data_dir: Path,
+    pid: str,
+    files: list[tuple[str | None, bytes]],
+    *,
+    source: str = "upload",
+    names: list[str] | None = None,
+) -> list[Design]:
+    """files = (파일 이름, 바이트). names를 주면(피그마에서 받은 화면 이름) 그 이름·순서를 그대로 쓴다."""
     if not files:
         raise ProjectError("시안 이미지를 하나 이상 넣으세요")
     if len(files) > MAX_DESIGNS:
@@ -75,9 +93,11 @@ def replace_designs(data_dir: Path, pid: str, files: list[tuple[str | None, byte
             info = verify_image(data, ALLOWED)
         except InvalidFileError as e:
             raise ProjectError(f"{display_name(name, i)}: 이미지가 아닙니다 (PNG·JPG·WebP만)", 415) from e
-        checked.append((display_name(name, i), data, info))
-    # 정렬: 피그마 내보내기는 이름순이 화면 순서인 경우가 많다
-    checked.sort(key=lambda c: c[0])
+        label = names[i][:120] if names else display_name(name, i)
+        checked.append((label, data, info))
+    if names is None:
+        # 내보낸 파일은 이름순이 화면 순서인 경우가 많다(피그마에서 받은 건 파일 안 순서 그대로)
+        checked.sort(key=lambda c: c[0])
 
     base = _dir(data_dir, pid)
     base.mkdir(parents=True, exist_ok=True)
@@ -90,6 +110,8 @@ def replace_designs(data_dir: Path, pid: str, files: list[tuple[str | None, byte
         (tmp / file).write_bytes(data)
         out.append(Design(f"{i + 1:03d}", name, file, info.width, info.height))
     (tmp / "designs.json").write_text(json.dumps([asdict(d) for d in out], ensure_ascii=False, indent=2), encoding="utf-8")
+    meta = {"source": source, "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    (tmp / "source.json").write_text(json.dumps(meta), encoding="utf-8")
     final = base / "designs"
     old = base / "designs.old"
     shutil.rmtree(old, ignore_errors=True)

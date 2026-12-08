@@ -221,14 +221,6 @@ export interface Project {
 }
 export type ProjectInput = Omit<Project, "id">;
 
-export interface FigmaScreen {
-  node_id: string;
-  name: string;
-  page: string;
-  width: number | null;
-  height: number | null;
-}
-
 export async function listProjects(): Promise<Project[]> {
   const res = await fetch("/api/projects");
   if (!res.ok) return failDetail(res, "프로젝트 목록 읽기 실패");
@@ -250,40 +242,6 @@ export async function deleteProject(id: string): Promise<void> {
   if (!res.ok) await failDetail(res, "프로젝트 삭제 실패");
 }
 
-export async function fetchProjectScreens(id: string): Promise<FigmaScreen[]> {
-  const res = await fetch(`/api/projects/${id}/screens`, { method: "POST", headers: CLIENT_HEADER });
-  if (!res.ok) return failDetail(res, "피그마 화면 목록 가져오기 실패");
-  return ((await res.json()) as { screens: FigmaScreen[] }).screens;
-}
-
-/** 화면 미리보기(작은 PNG) node_id → Blob */
-export async function fetchScreenThumbnails(id: string, nodeIds: string[]): Promise<Record<string, Blob>> {
-  const res = await fetch(`/api/projects/${id}/thumbnails`, {
-    method: "POST",
-    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
-    body: JSON.stringify({ node_ids: nodeIds }),
-  });
-  if (!res.ok) return failDetail(res, "피그마 미리보기 가져오기 실패");
-  const { thumbnails } = (await res.json()) as { thumbnails: Record<string, string> };
-  const out: Record<string, Blob> = {};
-  for (const [k, b64] of Object.entries(thumbnails)) {
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    out[k] = new Blob([bytes], { type: "image/png" });
-  }
-  return out;
-}
-
-export async function fetchScreenImage(id: string, nodeId: string): Promise<{ blob: Blob; name: string }> {
-  const res = await fetch(`/api/projects/${id}/screens/${encodeURIComponent(nodeId.replace(":", "-"))}/image`, {
-    method: "POST",
-    headers: CLIENT_HEADER,
-  });
-  if (!res.ok) return failDetail(res, "피그마 화면 가져오기 실패");
-  return { blob: await res.blob(), name: res.headers.get("X-Source-Name") ?? "figma.png" };
-}
-
 /** 프로젝트에 넣어 둔 시안 이미지(피그마에서 내보낸 PNG 등). 로컬 파일이라 외부 호출 없음 */
 export interface DesignImage {
   id: string;
@@ -292,10 +250,23 @@ export interface DesignImage {
   height: number;
 }
 
-export async function listDesigns(projectId: string): Promise<DesignImage[]> {
+/** 시안을 어디서 넣었나(figma = 피그마 링크에서 불러옴, upload = PNG 직접) · 언제(UTC ISO) */
+export interface DesignMeta {
+  source?: "figma" | "upload";
+  updated_at?: string;
+}
+
+export async function listDesigns(projectId: string): Promise<{ designs: DesignImage[]; meta: DesignMeta }> {
   const res = await fetch(`/api/projects/${projectId}/designs`);
   if (!res.ok) return failDetail(res, "시안 목록 읽기 실패");
-  return ((await res.json()) as { designs: DesignImage[] }).designs;
+  return (await res.json()) as { designs: DesignImage[]; meta: DesignMeta };
+}
+
+/** 피그마 링크 아래 화면을 한 번에 받아 이 컴퓨터에 저장(기존 시안 교체). 피그마 호출 2번 남짓 — 시안이 바뀌었을 때만 */
+export async function figmaSync(projectId: string): Promise<{ designs: DesignImage[]; skipped: number; truncated: boolean }> {
+  const res = await fetch(`/api/projects/${projectId}/figma-sync`, { method: "POST", headers: CLIENT_HEADER });
+  if (!res.ok) return failDetail(res, "피그마 불러오기 실패");
+  return (await res.json()) as { designs: DesignImage[]; skipped: number; truncated: boolean };
 }
 
 /** 시안 통째로 교체(다시 넣기) */
