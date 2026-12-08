@@ -5,6 +5,7 @@ QA 결함 증적 편집 도구 — 스크린샷을 **붙여넣고, 표시하고,
 
 > **현재 상태 (2026-12-08): Phase 1 이미지 편집 완료 + Phase 2 AI 결함 분석 진행 중**
 > 첫 화면은 **간단 분석**(시안·기획서 + 내 캡쳐 → 다른 곳 표시). AI 제공자는 Gemini·Anthropic을 연결했고(기본 none, 외부 전송 기본 꺼짐), 실제 호출로 확인한 것은 Gemini·Confluence까지입니다(피그마·Anthropic은 미확인). 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**('준비 중' 표시). 버튼별 동작은 **[동작 설명](docs/HOW_IT_WORKS.md)**, 계획은 [ROADMAP](docs/ROADMAP.md).
+- AI 분석 비용(1회 약 $0.0063, 유료 등급 단가 기준): [docs/COST.md](docs/COST.md)
 
 ![편집 화면](docs/images/editor-light.png)
 <sub>스크린샷의 이미지는 테스트용 합성 이미지입니다.</sub>
