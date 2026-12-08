@@ -36,7 +36,7 @@ def _now() -> str:
 
 
 def clean(body: dict) -> dict:
-    """사용자 입력 검사. 피그마·기획서 중 하나는 있어야 한다(비교할 기준)."""
+    """사용자 입력 검사. 링크는 둘 다 선택(12-08: 시안은 PNG로 따로 넣을 수 있게 되어 '하나는 필수' 규칙 삭제)."""
     name = str(body.get("name") or "").strip()
     if not name:
         raise ProjectError("프로젝트 이름을 넣으세요")
@@ -44,8 +44,6 @@ def clean(body: dict) -> dict:
         raise ProjectError(f"프로젝트 이름은 {MAX_NAME}자까지입니다")
     figma_url = str(body.get("figma_url") or "").strip()
     spec_url = str(body.get("spec_url") or "").strip()
-    if not figma_url and not spec_url:
-        raise ProjectError("피그마 링크나 기획서 링크 중 하나는 넣으세요")
     if figma_url:
         try:
             parse_figma_file_url(figma_url)

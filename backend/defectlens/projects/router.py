@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import base64
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from defectlens.projects import designs
 from defectlens.projects.store import ProjectError, ProjectStore
 from defectlens.sources import SourceError, figma
 from defectlens.sources.router import _client
@@ -61,6 +63,53 @@ def delete_project(request: Request, pid: str) -> None:
         _store(request).delete(pid)
     except ProjectError as e:
         _fail(e)
+    designs.delete_all(_data(request), pid)
+
+
+def _data(request: Request):
+    return request.app.state.settings.data_dir
+
+
+# ---- 시안 이미지(토큰 없이 쓰는 기본 방식). 로컬 파일만 다루고 외부 호출 없음 ----
+
+
+@router.get("/{pid}/designs")
+def list_designs(request: Request, pid: str) -> dict:
+    try:
+        _store(request).get(pid)
+        return {"designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in designs.list_designs(_data(request), pid)]}
+    except ProjectError as e:
+        _fail(e)
+
+
+@router.put("/{pid}/designs")
+async def put_designs(request: Request, pid: str, files: list[UploadFile] = File(...)) -> dict:
+    """시안 통째로 교체(다시 넣기)."""
+    limit = request.app.state.settings.max_upload_bytes
+    try:
+        _store(request).get(pid)
+        if len(files) > designs.MAX_DESIGNS:
+            raise ProjectError(f"시안은 {designs.MAX_DESIGNS}장까지 넣을 수 있습니다")
+        got = []
+        for f in files:
+            data = await f.read(limit + 1)
+            if len(data) > limit:
+                raise ProjectError(f"{designs.display_name(f.filename, 0)}: 파일이 너무 큽니다", 413)
+            got.append((f.filename, data))
+        saved = designs.replace_designs(_data(request), pid, got)
+    except ProjectError as e:
+        _fail(e)
+    return {"designs": [{k: v for k, v in d.__dict__.items() if k != "file"} for d in saved]}
+
+
+@router.get("/{pid}/designs/{design_id}")
+def get_design(request: Request, pid: str, design_id: str) -> FileResponse:
+    try:
+        _store(request).get(pid)
+        path, media = designs.design_file(_data(request), pid, design_id)
+    except ProjectError as e:
+        _fail(e)
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{pid}/screens")

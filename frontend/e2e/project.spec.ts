@@ -1,6 +1,6 @@
 /**
  * 프로젝트 분석: 피그마·기획서 링크를 프로젝트로 저장 → 사진만 넣고 분석하기.
- * 저장(E2E-33)은 실제 백엔드로, 피그마·Confluence·AI 응답은 이 테스트 안에서만 가로챈다(실제 토큰 없음).
+ * 저장·PNG 넣기(E2E-33)는 실제 백엔드로, 피그마·Confluence·AI 응답은 이 테스트 안에서만 가로챈다(실제 토큰 없음).
  * 백엔드 동작: backend/tests/test_projects.py, 추천 계산: src/modules/project/match.test.ts
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -63,6 +63,7 @@ async function mock(page: Page, opts: { sources?: SourcesStatus; project?: Proje
   await page.route("**/api/ai/status", (r) => r.fulfill({ json: AI_STATUS }));
   await page.route("**/api/sources/status", (r) => r.fulfill({ json: opts.sources ?? ON }));
   await page.route("**/api/projects", (r) => r.fulfill({ json: { projects: [project] } }));
+  await page.route("**/api/projects/*/designs", (r) => r.fulfill({ json: { designs: [] } }));
   await page.route("**/api/projects/*/screens", (r) => {
     sent.screens++;
     return r.fulfill({ json: { screens: SCREENS, truncated: false } });
@@ -90,26 +91,50 @@ async function mock(page: Page, opts: { sources?: SourcesStatus; project?: Proje
   return sent;
 }
 
-test("E2E-33 프로젝트를 저장하면 다시 열어도 선택돼 있다 (실제 백엔드 저장)", async ({ page }) => {
+test("E2E-33 토큰 없이: 프로젝트에 피그마 PNG를 넣고 → 사진 붙여넣기 → 맞는 화면 추천 → 분석 (실제 백엔드 저장)", async ({ page }) => {
+  // 저장·PNG 보관은 실제 백엔드, AI만 가짜
+  const sent = { prepare: [] as string[] };
   await page.route("**/api/ai/status", (r) => r.fulfill({ json: AI_STATUS }));
+  await page.route("**/api/ai/prepare", (r) => {
+    sent.prepare.push(r.request().postDataBuffer()!.toString("utf8"));
+    return r.fulfill({ json: summary("design") });
+  });
+  await page.route("**/api/ai/analyze", (r) => r.fulfill({ json: ANALYZE }));
   const name = `E2E ${Date.now()}`; // 병렬 테스트가 같은 데이터 폴더를 쓰므로 이름이 겹치지 않게
   await page.goto("/");
   await expect(page.getByTestId("project-page")).toBeVisible(); // 첫 화면
   await page.getByTestId("project-new").click();
-  // 피그마·기획서 둘 다 없으면 서버가 거부
   await page.getByTestId("project-name").fill(name);
-  await page.getByTestId("project-save").click();
-  await expect(page.getByTestId("project-form-error")).toContainText("하나는");
-
-  await page.getByTestId("project-figma").fill(PROJECT.figma_url);
+  await page.getByTestId("project-png-files").setInputFiles([LANDSCAPE, PORTRAIT]);
+  await expect(page.getByTestId("project-png-status")).toContainText("2장 선택");
   await page.getByTestId("project-save").click();
   await expect(page.getByTestId("project-form")).toHaveCount(0);
   await expect(page.getByTestId("project-select").locator("option:checked")).toHaveText(name);
+  await expect(page.getByTestId("project-loaded")).toContainText("시안 2장", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-load")).toHaveCount(0); // 링크가 없으면 불러오기 버튼도 없음
 
+  await pasteImage(page, DEFECT);
+  await expect(page.getByTestId("project-screen").locator("option:checked")).toHaveText(/^phone-portrait/, { timeout: TIMEOUT });
+  await page.getByTestId("project-analyze").click();
+  await expect(page.getByTestId("project-confirm")).toContainText('피그마 "phone-portrait"', { timeout: TIMEOUT });
+  expect(sent.prepare[0]).toContain('"mode":"design"');
+  await page.getByTestId("project-send").click();
+  await expect(page.getByTestId("quick-box")).toHaveCount(1);
+
+  // 새로고침해도 프로젝트·시안이 남아 있다
   await page.reload();
   await expect(page.getByTestId("project-select").locator("option:checked")).toHaveText(name);
+  await expect(page.getByTestId("project-loaded")).toContainText("시안 2장", { timeout: TIMEOUT });
 
-  // 정리: 수정 → 삭제(두 번 눌러야 삭제)
+  // 다시 넣기 = 교체
+  await page.getByTestId("project-edit").click();
+  await expect(page.getByTestId("project-png-status")).toContainText("지금 2장");
+  await page.getByTestId("project-png-files").setInputFiles([PORTRAIT]);
+  await expect(page.getByTestId("project-png-status")).toContainText("지금 2장은 교체");
+  await page.getByTestId("project-save").click();
+  await expect(page.getByTestId("project-loaded")).toContainText("시안 1장", { timeout: TIMEOUT });
+
+  // 정리: 삭제(두 번 눌러야 삭제)
   await page.getByTestId("project-edit").click();
   await page.getByTestId("project-delete").click();
   await expect(page.getByTestId("project-delete")).toHaveText("한 번 더 누르면 삭제");
@@ -117,12 +142,13 @@ test("E2E-33 프로젝트를 저장하면 다시 열어도 선택돼 있다 (실
   await expect(page.getByTestId("project-select").locator("option", { hasText: name })).toHaveCount(0);
 });
 
-test("E2E-34 불러오기 → 사진 붙여넣기 → 비슷한 화면·기획서 부분 자동 추천 → 확인 후 보내기", async ({ page }) => {
+test("E2E-34 (피그마 토큰이 있을 때) 링크 불러오기 → 사진 붙여넣기 → 비슷한 화면·기획서 부분 자동 추천 → 확인 후 보내기", async ({ page }) => {
   const sent = await mock(page);
   await page.goto("/");
   await expect(page.getByTestId("project-plan")).toContainText("불러오기");
+  await expect(page.getByTestId("project-load")).toHaveText("기획서 불러오기");
   await page.getByTestId("project-load").click();
-  await expect(page.getByTestId("project-loaded")).toContainText("피그마 화면 2개");
+  await expect(page.getByTestId("project-loaded")).toContainText("시안 2장");
   await expect(page.getByTestId("project-loaded")).toContainText("부분 3개");
   expect(sent.screens).toBe(1);
 

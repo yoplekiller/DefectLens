@@ -7,11 +7,14 @@ import {
   deleteProject,
   fetchAiStatus,
   fetchConfluencePage,
+  fetchDesign,
   fetchProjectScreens,
   fetchScreenImage,
   fetchScreenThumbnails,
   fetchSourcesStatus,
+  listDesigns,
   listProjects,
+  putDesigns,
   saveProject,
   type AiGateStatus,
   type AiPrepareSummary,
@@ -30,7 +33,27 @@ import { CAPTURE_ID, FileButton, IMAGE_ACCEPT, inputCls, Preview, QuickResult, R
 
 const LAST_KEY = "defectlens.lastProject";
 const DEFAULT_MAX_SPEC = 20000;
+const PNG_PREFIX = "png:"; // 내보낸 PNG 화면 id 앞머리(피그마 node id와 구분)
 const RANK_WIDTH = 64; // 추천용으로 줄이는 폭(px). 모양 비교에는 이 정도면 충분
+
+/** 화면 후보 모음: 넣어 둔 PNG + (토큰이 있으면) 피그마 링크에서 불러온 화면 */
+interface Pool {
+  screens: FigmaScreen[];
+  thumbs: Record<string, { url: string; rgba: Rgba }>;
+}
+
+/** 프로젝트에 넣어 둔 시안 PNG를 읽어 화면 후보로 만든다(로컬 파일, 외부 호출 없음) */
+async function loadPngPool(pid: string): Promise<Pool> {
+  const list = await listDesigns(pid);
+  const pool: Pool = { screens: [], thumbs: {} };
+  for (const d of list) {
+    const id = PNG_PREFIX + d.id;
+    const blob = await fetchDesign(pid, d.id);
+    pool.screens.push({ node_id: id, name: d.name, page: "", width: d.width, height: d.height });
+    pool.thumbs[id] = { url: URL.createObjectURL(blob), rgba: await toRgba(blob) };
+  }
+  return pool;
+}
 
 /** 프로젝트별로 한 번 불러온 피그마 화면·기획서. 이 탭이 열려 있는 동안만 메모리에 둔다(파일에 저장하지 않음). */
 interface Loaded {
@@ -54,7 +77,7 @@ async function toRgba(blob: Blob, width = RANK_WIDTH): Promise<Rgba> {
 }
 
 /**
- * 프로젝트 분석: 피그마·기획서 링크를 프로젝트로 한 번 저장 → 사진만 넣고 '분석하기' 한 번.
+ * 프로젝트 분석: 피그마 화면 PNG(또는 토큰이 있으면 피그마 링크)·기획서 링크를 프로젝트로 한 번 저장 → 사진만 넣고 '분석하기' 한 번.
  * 비교할 화면은 캡쳐와 모양이 비슷한 순서로 추천하고(로컬 계산, AI 아님), 기획서 부분은 화면 이름으로 추천한다. 둘 다 바꿀 수 있다.
  */
 export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"]) => void }) {
@@ -65,6 +88,7 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
   const [sources, setSources] = useState<SourcesStatus | null>(null);
   const [ai, setAi] = useState<AiGateStatus | null | "loading">("loading");
   const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
+  const [pngs, setPngs] = useState<Record<string, Pool>>({});
   const [loading, setLoading] = useState(false);
   const [capture, setCapture] = useState<ImageDoc | null>(null);
   const [ranking, setRanking] = useState<ScreenScore[] | null>(null);
@@ -76,6 +100,12 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
 
   const project = projects?.find((p) => p.id === currentId) ?? null;
   const data = project ? loaded[project.id] : undefined;
+  const png = project ? pngs[project.id] : undefined;
+  const hasLinks = !!project && !!(project.figma_url || project.spec_url);
+  const pool: Pool = useMemo(
+    () => ({ screens: [...(png?.screens ?? []), ...(data?.screens ?? [])], thumbs: { ...(png?.thumbs ?? {}), ...(data?.thumbs ?? {}) } }),
+    [png, data],
+  );
   const maxSpec = sources?.max_spec_chars ?? DEFAULT_MAX_SPEC;
 
   useEffect(() => {
@@ -116,6 +146,21 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
     setPhase({ kind: "idle" });
   }, [currentId]);
 
+  const reloadPngs = useCallback(async (pid: string) => {
+    try {
+      const next = await loadPngPool(pid);
+      setPngs((m) => {
+        for (const t of Object.values(m[pid]?.thumbs ?? {})) URL.revokeObjectURL(t.url);
+        return { ...m, [pid]: next };
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+  useEffect(() => {
+    if (currentId && projects?.some((p) => p.id === currentId) && !pngs[currentId]) void reloadPngs(currentId);
+  }, [currentId, projects, pngs, reloadPngs]);
+
   /** 피그마 화면 목록·미리보기와 기획서를 가져온다. 외부 호출이라 사용자가 누를 때만. */
   const loadSources = async (p: Project) => {
     setLoading(true);
@@ -151,13 +196,13 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
   // 사진(또는 불러온 화면)이 바뀌면 비슷한 화면 순서로 다시 추천
   useEffect(() => {
     let alive = true;
-    if (!capture || !data || Object.keys(data.thumbs).length === 0) {
+    if (!capture || Object.keys(pool.thumbs).length === 0) {
       setRanking(null);
       return;
     }
     void (async () => {
       const blob = await (await fetch(capture.url)).blob();
-      const ranked = rankScreens(await toRgba(blob), Object.entries(data.thumbs).map(([id, t]) => ({ id, img: t.rgba })));
+      const ranked = rankScreens(await toRgba(blob), Object.entries(pool.thumbs).map(([id, t]) => ({ id, img: t.rgba })));
       if (!alive) return;
       setRanking(ranked);
       setScreenId(ranked[0]?.id ?? "");
@@ -166,10 +211,10 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
     return () => {
       alive = false;
     };
-  }, [capture, data]);
+  }, [capture, pool]);
 
   // 화면이 바뀌면(사용자가 직접 고른 경우가 아니면) 기획서 부분도 화면 이름으로 추천
-  const screen = data?.screens.find((s) => s.node_id === screenId) ?? null;
+  const screen = pool.screens.find((s) => s.node_id === screenId) ?? null;
   const sectionPick = useMemo(
     () => (screen && data?.spec ? recommendSection(screen.name, data.spec.sections) : null),
     [screen, data],
@@ -203,8 +248,10 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
   const aiReady = ai !== "loading" && !!ai?.available;
   const blocker = !project
     ? "프로젝트를 고르세요"
-    : !data
-      ? "먼저 '불러오기'를 누르세요"
+    : pool.screens.length === 0 && !data
+      ? hasLinks
+        ? "시안 PNG를 넣거나 '불러오기'를 누르세요"
+        : "프로젝트 '수정'에서 피그마 화면 PNG를 넣으세요"
       : !capture
         ? "사진을 넣으세요 (파일 열기 또는 Ctrl+V)"
         : !screen && !specText
@@ -227,8 +274,10 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
       const images: { id: string; blob: Blob }[] = [];
       const full = (x: ImageDoc) => ({ x: 0, y: 0, width: x.width, height: x.height });
       if (screen) {
-        setPhase({ kind: "busy", text: `피그마에서 "${screen.name}" 화면을 가져오는 중…` });
-        const { blob, name } = await fetchScreenImage(project.id, screen.node_id);
+        setPhase({ kind: "busy", text: `"${screen.name}" 화면을 준비하는 중…` });
+        const { blob, name } = screen.node_id.startsWith(PNG_PREFIX)
+          ? { blob: await fetchDesign(project.id, screen.node_id.slice(PNG_PREFIX.length)), name: `${screen.name}.png` }
+          : await fetchScreenImage(project.id, screen.node_id);
         const ref = await loadImageFile(blob, name);
         images.push({ id: REFERENCE_ID, blob: (await renderForAI(ref, [], full(ref))).blob });
       }
@@ -260,7 +309,9 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
     onNavigate("image-editor");
   };
 
-  const onSaved = (p: Project) => {
+  const onSaved = (p: Project, uploaded: boolean, warning?: string) => {
+    if (uploaded) void reloadPngs(p.id);
+    setError(warning ?? null);
     setProjects((ps) => [...(ps ?? []).filter((x) => x.id !== p.id), p]);
     setLoaded((m) => {
       const { [p.id]: _drop, ...rest } = m; // 링크가 바뀌었을 수 있으니 다시 불러오게
@@ -287,7 +338,7 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
       <header>
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">프로젝트 분석</h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-          프로젝트에 피그마·기획서 링크를 한 번 저장해 두면, 이후에는 <strong>사진만 넣고 분석하기</strong>를 누르면 됩니다. 틀린 곳에 박스와 이유를 붙입니다.
+          프로젝트에 피그마 화면(PNG)과 기획서 링크를 한 번 넣어 두면, 이후에는 <strong>사진만 넣고 분석하기</strong>를 누르면 됩니다. 틀린 곳에 박스와 이유를 붙입니다.
         </p>
       </header>
 
@@ -317,15 +368,17 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
             <Button data-testid="project-edit" onClick={() => setEditing(project)}>
               수정
             </Button>
-            <Button variant="primary" data-testid="project-load" disabled={loading} onClick={() => void loadSources(project)}>
-              {loading ? "불러오는 중…" : data ? "다시 불러오기" : "불러오기"}
-            </Button>
+            {hasLinks && (
+              <Button variant={png?.screens.length ? "default" : "primary"} data-testid="project-load" disabled={loading} onClick={() => void loadSources(project)}>
+                {loading ? "불러오는 중…" : `${project.spec_url ? "기획서" : "피그마"} ${data ? "다시 불러오기" : "불러오기"}`}
+              </Button>
+            )}
           </>
         )}
-        {project && data && (
+        {project && (
           <span className="text-xs text-slate-600 dark:text-slate-400" data-testid="project-loaded">
-            {project.figma_url ? `피그마 화면 ${data.screens.length}개` : "피그마 없음"} ·{" "}
-            {data.spec ? `기획서 "${data.spec.title}" (부분 ${data.spec.sections.length}개)` : "기획서 없음"}
+            시안 {pool.screens.length}장
+            {data?.spec ? ` · 기획서 "${data.spec.title}" (부분 ${data.spec.sections.length}개)` : project.spec_url ? " · 기획서 아직 안 불러옴" : ""}
             {project.skip_confirm && " · 확인 없이 바로 보냄"}
           </span>
         )}
@@ -335,6 +388,7 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
         <ProjectForm
           key={editing === "new" ? "new" : editing.id}
           initial={editing === "new" ? null : editing}
+          pngCount={editing === "new" ? 0 : (pngs[editing.id]?.screens.length ?? 0)}
           sources={sources}
           onSaved={onSaved}
           onDeleted={onDeleted}
@@ -358,7 +412,7 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
 
           <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" data-testid="project-target">
             <h2 className="text-sm font-semibold">② 비교 기준 {ranking && <span className="text-xs font-normal text-slate-500">(사진과 비슷한 화면을 골라 두었습니다 · 틀리면 바꾸세요)</span>}</h2>
-            {data && data.screens.length > 0 && (
+            {pool.screens.length > 0 && (
               <div className="flex gap-3">
                 <div className="flex-1 space-y-1">
                   <label className="text-xs text-slate-600 dark:text-slate-400" htmlFor="project-screen">
@@ -366,7 +420,7 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
                   </label>
                   <select id="project-screen" data-testid="project-screen" className={inputCls} value={screenId} onChange={(e) => setScreenId(e.target.value)}>
                     <option value="">시안 없이 기획서만</option>
-                    {(ranking ? ranking.map((r) => data.screens.find((s) => s.node_id === r.id)!) : data.screens).map((s) => (
+                    {(ranking ? ranking.map((r) => pool.screens.find((s) => s.node_id === r.id)!) : pool.screens).map((s) => (
                       <option key={s.node_id} value={s.node_id}>
                         {s.page ? `${s.page} / ` : ""}
                         {s.name}
@@ -380,8 +434,8 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
                     </p>
                   )}
                 </div>
-                {screen && data.thumbs[screen.node_id] && (
-                  <img src={data.thumbs[screen.node_id].url} alt={screen.name} className="h-28 rounded border border-slate-200 dark:border-slate-700" data-testid="project-screen-thumb" />
+                {screen && pool.thumbs[screen.node_id] && (
+                  <img src={pool.thumbs[screen.node_id].url} alt={screen.name} className="h-28 rounded border border-slate-200 dark:border-slate-700" data-testid="project-screen-thumb" />
                 )}
               </div>
             )}
@@ -413,7 +467,11 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
                 </p>
               </div>
             )}
-            {!data && <p className="text-sm text-slate-500">'불러오기'를 누르면 피그마 화면 목록과 기획서를 가져옵니다.</p>}
+            {pool.screens.length === 0 && !data && (
+              <p className="text-sm text-slate-500" data-testid="project-no-target">
+                아직 비교할 시안이 없습니다. '수정'에서 피그마 화면 PNG를 넣으세요{project.spec_url ? ", 또는 '기획서 불러오기'를 누르세요" : ""}.
+              </p>
+            )}
           </section>
         </div>
       )}
@@ -481,8 +539,9 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
 
 function ProjectForm(props: {
   initial: Project | null;
+  pngCount: number;
   sources: SourcesStatus | null;
-  onSaved: (p: Project) => void;
+  onSaved: (p: Project, uploaded: boolean, warning?: string) => void;
   onDeleted: (id: string) => void;
   onCancel: () => void;
 }) {
@@ -492,14 +551,31 @@ function ProjectForm(props: {
   );
   const [error, setError] = useState<string | null>(null);
   const [armDelete, setArmDelete] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
+  const pick = (list: FileList | null) =>
+    setFiles(Array.from(list ?? []).filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name)));
   const set = (k: keyof ProjectInput, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async () => {
     setError(null);
+    setSaving(true);
     try {
-      props.onSaved(await saveProject(form, initial?.id));
+      const p = await saveProject(form, initial?.id);
+      if (files.length) {
+        try {
+          await putDesigns(p.id, files);
+        } catch (e) {
+          // 프로젝트는 저장됐다 → 목록에 넣고, 이유는 본 화면에 보여준다('수정'에서 다시 넣기)
+          props.onSaved(p, false, `프로젝트는 저장했지만 시안을 넣지 못했습니다: ${(e as Error).message} — '수정'에서 다시 넣으세요`);
+          return;
+        }
+      }
+      props.onSaved(p, files.length > 0);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -516,9 +592,38 @@ function ProjectForm(props: {
       <Field label="이름" hint="예: 오늘뭐입지 2차">
         <input data-testid="project-name" className={inputCls} value={form.name} maxLength={40} onChange={(e) => set("name", e.target.value)} />
       </Field>
+      <div className="space-y-1" data-testid="project-pngs">
+        <span className="text-sm font-medium">피그마 화면 (PNG)</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+            파일 여러 장 선택
+            <input type="file" multiple accept="image/png,image/jpeg,image/webp" hidden data-testid="project-png-files" onChange={(e) => pick(e.target.files)} />
+          </label>
+          <label className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+            폴더 선택
+            <input
+              type="file"
+              hidden
+              data-testid="project-png-folder"
+              ref={(el) => el?.setAttribute("webkitdirectory", "")}
+              onChange={(e) => pick(e.target.files)}
+            />
+          </label>
+          <span className="text-xs text-slate-600 dark:text-slate-400" data-testid="project-png-status">
+            {files.length
+              ? `${files.length}장 선택 — 저장하면 넣습니다${props.pngCount ? ` (지금 ${props.pngCount}장은 교체)` : ""}`
+              : props.pngCount
+                ? `지금 ${props.pngCount}장 들어 있음 · 시안이 바뀌면 다시 선택하세요`
+                : "아직 없음"}
+          </span>
+        </div>
+        <span className="block text-xs text-slate-500">
+          피그마에서 화면(프레임)들을 선택 → 오른쪽 아래 Export → PNG로 내보낸 파일을 넣으세요. 파일 이름이 화면 이름이 됩니다(기획서 부분 추천에 씀). 토큰 필요 없음.
+        </span>
+      </div>
       <Field
-        label="피그마 링크"
-        hint={`파일·페이지 링크 (그 아래 화면들을 불러옵니다)${sources && !sources.figma ? " · 지금은 피그마 토큰이 없어 저장만 됩니다" : ""}`}
+        label="피그마 링크 (선택 · 토큰 있을 때만)"
+        hint={`PNG 대신 링크로 화면 목록을 불러오는 방식${sources && !sources.figma ? " · 지금은 피그마 토큰이 없어 저장만 됩니다" : ""}`}
       >
         <input data-testid="project-figma" className={inputCls} placeholder="https://www.figma.com/design/…" value={form.figma_url} onChange={(e) => set("figma_url", e.target.value)} />
       </Field>
@@ -538,8 +643,8 @@ function ProjectForm(props: {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" type="submit" data-testid="project-save">
-          저장
+        <Button variant="primary" type="submit" data-testid="project-save" disabled={saving}>
+          {saving ? "저장하는 중…" : "저장"}
         </Button>
         <Button variant="ghost" type="button" onClick={props.onCancel}>
           취소

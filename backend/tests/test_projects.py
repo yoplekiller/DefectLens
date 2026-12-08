@@ -53,7 +53,6 @@ def test_projects_survive_restart(client, settings):
     [
         ({"name": "", "figma_url": FILE_URL}, "이름"),
         ({"name": "x" * 41, "figma_url": FILE_URL}, "40자"),
-        ({"name": "a"}, "하나는"),
         ({"name": "a", "figma_url": "https://evil.example/design/CoJwTyQKsFvy2s1atuWCFe/x"}, "피그마 링크"),
         ({"name": "a", "spec_url": "http://example.atlassian.net/wiki/x"}, "https://"),
         ({"name": "a", "figma_url": "https://www.figma.com/design/CoJwTyQKsFvy2s1atuWCFe/x?node-id=abc"}, "node-id"),
@@ -203,3 +202,64 @@ def test_screen_image_full_size(client, token):
     assert r.headers["X-Source-Name"] == "figma-1-43.png"
     assert calls[0].url.params["ids"] == "1:43" and calls[0].url.params["scale"] == str(figma.SCALE)
     assert client.post(f"/api/projects/{pid}/screens/xx/image", headers=GUARD).status_code == 400
+
+
+# ---------- 시안 이미지(토큰 없이 쓰는 기본 방식) ----------
+
+def put_designs(client, pid, files):
+    return client.put(f"/api/projects/{pid}/designs", files=[("files", f) for f in files], headers=GUARD)
+
+
+def test_project_without_links_is_allowed(client):
+    r = client.post("/api/projects", json={"name": "PNG만"}, headers=GUARD)
+    assert r.status_code == 201
+
+
+def test_designs_upload_list_get_replace(client, settings, monkeypatch):
+    use_transport(client, no_network)  # 외부 호출 없음
+    pid = new(client, figma_url="", spec_url="").json()["id"]
+    assert client.get(f"/api/projects/{pid}/designs", headers=GUARD).json() == {"designs": []}
+
+    r = put_designs(client, pid, [
+        ("② 추천 결과@2x.png", make_image(size=(72, 160)), "image/png"),
+        ("화면/① 메인 화면.jpg", make_image("JPEG", size=(36, 80)), "image/jpeg"),
+    ])
+    assert r.status_code == 200
+    got = r.json()["designs"]
+    assert [(d["id"], d["name"], d["width"]) for d in got] == [("001", "① 메인 화면", 36), ("002", "② 추천 결과", 72)]
+
+    img = client.get(f"/api/projects/{pid}/designs/001", headers=GUARD)
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg"
+    # 저장 경로에는 사용자 파일 이름이 쓰이지 않는다
+    files = sorted(p.name for p in (settings.data_dir / "projects" / pid / "designs").iterdir())
+    assert files == ["001.jpg", "002.png", "designs.json"]
+
+    # 다시 넣기 = 통째로 교체
+    put_designs(client, pid, [("새 화면.png", make_image(), "image/png")])
+    assert [d["name"] for d in client.get(f"/api/projects/{pid}/designs", headers=GUARD).json()["designs"]] == ["새 화면"]
+    assert client.get(f"/api/projects/{pid}/designs/002", headers=GUARD).status_code == 404
+
+
+def test_designs_reject_non_image_and_keep_old(client):
+    pid = new(client).json()["id"]
+    put_designs(client, pid, [("a.png", make_image(), "image/png")])
+    r = put_designs(client, pid, [("ok.png", make_image(), "image/png"), ("evil.png", b"<script>", "image/png")])
+    assert r.status_code == 415 and "evil" in r.json()["detail"]
+    assert [d["name"] for d in client.get(f"/api/projects/{pid}/designs", headers=GUARD).json()["designs"]] == ["a"]
+
+
+def test_designs_limits_and_paths(client):
+    pid = new(client).json()["id"]
+    assert put_designs(client, pid, [("big.png", b"0" * (1024 * 1024 + 10), "image/png")]).status_code == 413
+    assert client.get(f"/api/projects/{pid}/designs/..%2F..%2Fprojects.json", headers=GUARD).status_code == 404
+    assert client.get(f"/api/projects/{pid}/designs/abc", headers=GUARD).status_code == 404
+    assert client.put(f"/api/projects/{pid}/designs", files=[("files", ("a.png", make_image(), "image/png"))]).status_code == 403
+
+
+def test_delete_project_removes_designs(client, settings):
+    pid = new(client).json()["id"]
+    put_designs(client, pid, [("a.png", make_image(), "image/png")])
+    assert (settings.data_dir / "projects" / pid).is_dir()
+    client.delete(f"/api/projects/{pid}", headers=GUARD)
+    assert not (settings.data_dir / "projects" / pid).exists()
+    assert client.get(f"/api/projects/{pid}/designs", headers=GUARD).status_code == 404

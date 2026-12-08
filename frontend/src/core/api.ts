@@ -283,3 +283,32 @@ export async function fetchScreenImage(id: string, nodeId: string): Promise<{ bl
   if (!res.ok) return failDetail(res, "피그마 화면 가져오기 실패");
   return { blob: await res.blob(), name: res.headers.get("X-Source-Name") ?? "figma.png" };
 }
+
+/** 프로젝트에 넣어 둔 시안 이미지(피그마에서 내보낸 PNG 등). 로컬 파일이라 외부 호출 없음 */
+export interface DesignImage {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+}
+
+export async function listDesigns(projectId: string): Promise<DesignImage[]> {
+  const res = await fetch(`/api/projects/${projectId}/designs`);
+  if (!res.ok) return failDetail(res, "시안 목록 읽기 실패");
+  return ((await res.json()) as { designs: DesignImage[] }).designs;
+}
+
+/** 시안 통째로 교체(다시 넣기) */
+export async function putDesigns(projectId: string, files: File[]): Promise<DesignImage[]> {
+  const form = new FormData();
+  for (const f of files) form.append("files", f, f.webkitRelativePath || f.name);
+  const res = await fetch(`/api/projects/${projectId}/designs`, { method: "PUT", body: form, headers: CLIENT_HEADER });
+  if (!res.ok) return failDetail(res, "시안 넣기 실패");
+  return ((await res.json()) as { designs: DesignImage[] }).designs;
+}
+
+export async function fetchDesign(projectId: string, designId: string): Promise<Blob> {
+  const res = await fetch(`/api/projects/${projectId}/designs/${designId}`);
+  if (!res.ok) return failDetail(res, "시안 읽기 실패");
+  return res.blob();
+}
