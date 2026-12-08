@@ -23,6 +23,7 @@
 - 테스트: Vitest +62(총 110), pytest +119(총 163), E2E-12~23 추가(총 23), E2E-01 갱신
 
 ### 수정 (개발 중 발견)
+- 홈 화면 옛 문구(가져오기 버튼·검증 상태) 정정, 동작 설명 문서 `docs/HOW_IT_WORKS.md` 추가 — `docs/changes/2026-12-08-home-text-and-how-it-works.md`
 - GitHub Windows 러너에서 E2E-06 경로 비교 실패(8.3 짧은 경로 추정) → 기준 경로를 realpathSync.native로, CI 수동 실행 추가 — `docs/changes/2026-12-08-ci-first-run.md`
 - 재현 절차 번호가 1000 이상이면 앞 단계에 붙던 문제 → 자릿수 제한 제거
 - (무시 영역 개발 중) 영역 추가 시 버튼이 생기며 미리보기가 밀리던 문제

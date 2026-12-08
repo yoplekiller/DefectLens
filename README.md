@@ -3,8 +3,8 @@
 QA 결함 증적 편집 도구 — 스크린샷을 **붙여넣고, 표시하고, 바로 복사해서** 티켓에 붙입니다.
 원본은 절대 바꾸지 않고, 외부로 아무것도 보내지 않습니다.
 
-> **현재 상태: v0.1.0 / Phase 1 (이미지 편집 MVP)**
-> AI 결함 분석은 티켓 본문 나누기·전송 확인 화면·결과 편집까지 만들었지만 **실제 AI 제공자는 아직 연결하지 않았습니다**(기본 none, 외부 전송 꺼짐). 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**(앱에서도 '준비 중'으로 표시). 계획은 [ROADMAP](docs/ROADMAP.md).
+> **현재 상태 (2026-12-08): Phase 1 이미지 편집 완료 + Phase 2 AI 결함 분석 진행 중**
+> 첫 화면은 **간단 분석**(시안·기획서 + 내 캡쳐 → 다른 곳 표시). AI 제공자는 Gemini·Anthropic을 연결했고(기본 none, 외부 전송 기본 꺼짐), 실제 호출로 확인한 것은 Gemini·Confluence까지입니다(피그마·Anthropic은 미확인). 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**('준비 중' 표시). 버튼별 동작은 **[동작 설명](docs/HOW_IT_WORKS.md)**, 계획은 [ROADMAP](docs/ROADMAP.md).
 
 ![편집 화면](docs/images/editor-light.png)
 <sub>스크린샷의 이미지는 테스트용 합성 이미지입니다.</sub>
@@ -85,7 +85,7 @@ Browser (React+TS+Konva)  ──/api (127.0.0.1, 커스텀 헤더 필수)──�
 | TypeScript 타입 검사 | 0 errors |
 | 저장소 위생 검사 | passed |
 
-GitHub Actions 워크플로(`.github/workflows/ci.yml`)는 작성만 되어 있고 **원격 저장소가 없어 아직 CI에서 실행된 적은 없습니다.** 테스트케이스와 미검증 항목은 [TEST_PLAN](docs/TEST_PLAN.md).
+GitHub Actions CI는 2026-12-08부터 돌고 있습니다(push로 자동 실행되지 않아 수동 실행 중, 원인 미확인). 아래 표는 12-05 로컬 결과이며 최신 수치는 [HANDOFF](docs/HANDOFF.md)에 있습니다. 테스트케이스와 미검증 항목은 [TEST_PLAN](docs/TEST_PLAN.md).
 
 ## 알려진 제한사항
 - 이미지 자르기 미구현 (Phase 2 초반).
@@ -110,4 +110,4 @@ GitHub Actions 워크플로(`.github/workflows/ci.yml`)는 작성만 되어 있�
 Phase 2 AI 결함 분석 → 3 Evidence Bridge(QR/ADB) → 4 동영상·증적 보관함 → 5 프리셋·Jira·패키징. [ROADMAP](docs/ROADMAP.md)
 
 ## 문서
-[구현 작업 내용](docs/IMPLEMENTATION.md) · [인수인계](docs/HANDOFF.md) · [PRD](docs/PRD.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [ROADMAP](docs/ROADMAP.md) · [TEST_PLAN](docs/TEST_PLAN.md) · [SECURITY](SECURITY.md) · [AI_USAGE](docs/AI_USAGE.md) · [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CLAUDE.md](CLAUDE.md)
+[동작 설명](docs/HOW_IT_WORKS.md) · [구현 작업 내용](docs/IMPLEMENTATION.md) · [인수인계](docs/HANDOFF.md) · [PRD](docs/PRD.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [ROADMAP](docs/ROADMAP.md) · [TEST_PLAN](docs/TEST_PLAN.md) · [SECURITY](SECURITY.md) · [AI_USAGE](docs/AI_USAGE.md) · [CHANGELOG](CHANGELOG.md) · [CONTRIBUTING](CONTRIBUTING.md) · [CLAUDE.md](CLAUDE.md)
