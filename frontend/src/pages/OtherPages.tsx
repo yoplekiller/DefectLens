@@ -83,7 +83,7 @@ export function HomePage({ onNavigate, health }: { onNavigate: (id: ModuleInfo["
           <SectionTitle>데이터 처리 원칙</SectionTitle>
           <ul className="list-disc space-y-1 pl-5">
             <li>원본 이미지는 수정·덮어쓰기하지 않습니다. 표시 객체는 별도 레이어입니다.</li>
-            <li>외부 AI 전송은 기본 꺼짐이며, 켜져 있어도 보낼 때마다 보낼 내용을 먼저 확인받습니다. 피그마·Confluence 가져오기는 토큰을 설정했을 때 "가져오기"를 누를 때만 호출합니다.</li>
+            <li>외부 AI 전송은 기본 꺼짐이며, 켜져 있어도 보낼 때마다 보낼 내용을 먼저 확인받습니다. 피그마·Confluence 링크는 토큰을 설정했을 때만, "분석하기"를 누르면 그때 가져옵니다(AI 전송은 그다음 확인 화면에서 따로).</li>
             <li>이미지 편집은 브라우저 안에서만 처리되며 네트워크로 전송되지 않습니다.</li>
             <li>
               "로컬 보관"은 이 PC의 로컬 백엔드(127.0.0.1)에만 저장합니다

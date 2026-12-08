@@ -181,7 +181,7 @@ export async function fetchSourcesStatus(): Promise<SourcesStatus | null> {
   }
 }
 
-/** 피그마 프레임 링크 → PNG. 사용자가 '가져오기'를 누를 때만 부른다. */
+/** 피그마 프레임 링크 → PNG. 간단 분석에서 '분석하기'를 누를 때만 부른다(12-07 가져오기 버튼 삭제). */
 export async function fetchFigmaFrame(url: string): Promise<{ blob: Blob; name: string }> {
   const res = await fetch("/api/sources/figma", {
     method: "POST",

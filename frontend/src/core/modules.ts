@@ -20,7 +20,7 @@ export const MODULES: ModuleInfo[] = [
     label: "간단 분석",
     status: "partial",
     phase: 2,
-    summary: "① 피그마 링크/PNG ② Confluence 링크/붙여넣기 ③ 사진·영상 장면 → 분석하기 한 번 (링크 가져오기는 토큰 설정 시에만, 실제 피그마·Confluence 호출은 아직 검증 안 함)",
+    summary: "① 피그마 링크/PNG ② Confluence 링크/붙여넣기 ③ 사진·영상 장면 → 분석하기 한 번 (링크는 토큰 설정 시 분석하기 때 자동으로 가져옴. Confluence·Gemini 실제 호출 확인, 피그마 실제 호출은 아직 검증 안 함)",
     planned: ["피그마 링크·Confluence 링크 실제 연결 확인 (토큰 설정 후)", "영상 여러 장면 한 번에 비교"],
   },
   {
@@ -28,7 +28,7 @@ export const MODULES: ModuleInfo[] = [
     label: "AI 결함 분석",
     status: "partial",
     phase: 2,
-    summary: "티켓 본문 나누기 · 정상 화면 비교(로컬) · 전송 확인(티켓 기준 / 시안과 비교) · AI 결과를 편집 가능한 표시로 추가 (Gemini 제공자는 평가 CLI로 실측함, 앱 화면 실제 전송·Anthropic 실제 호출은 아직 검증 안 함)",
+    summary: "티켓 본문 나누기 · 정상 화면 비교(로컬) · 전송 확인(티켓 기준 / 시안과 비교) · AI 결과를 편집 가능한 표시로 추가 (Gemini 제공자는 평가 CLI 실측·앱 화면 실제 전송 확인, Anthropic 실제 호출은 아직 검증 안 함)",
     planned: [
       "실제 AI 호출 실측·IoU 측정 (유료 API — API 키 설정 후)",
       "시안(피그마) 비교 실측: 탐지율·오탐률 (유료 API)",
