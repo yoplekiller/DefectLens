@@ -5,7 +5,7 @@
 export type ModuleStatus = "ready" | "partial" | "planned";
 
 export interface ModuleInfo {
-  id: "home" | "quick" | "ai-analysis" | "image-editor" | "evidence-bridge" | "video-editor" | "evidence-manager" | "settings";
+  id: "home" | "project" | "quick" | "ai-analysis" | "image-editor" | "evidence-bridge" | "video-editor" | "evidence-manager" | "settings";
   label: string;
   status: ModuleStatus;
   phase: number;
@@ -15,6 +15,14 @@ export interface ModuleInfo {
 
 export const MODULES: ModuleInfo[] = [
   { id: "home", label: "홈", status: "ready", phase: 1, summary: "모듈 상태와 단축키 안내", planned: [] },
+  {
+    id: "project",
+    label: "프로젝트 분석",
+    status: "partial",
+    phase: 2,
+    summary: "프로젝트마다 피그마·기획서 링크를 한 번 저장 → 사진만 넣고 분석하기 (비교할 피그마 화면은 사진과 모양으로 자동 추천, 기획서 부분은 화면 이름으로 추천, 둘 다 바꿀 수 있음. 피그마 화면 목록은 가짜 응답으로만 검증, 실제 피그마는 토큰 설정 후 확인 필요)",
+    planned: ["피그마 화면 목록·추천 실제 파일로 확인 (토큰 설정 후)", "추천 정확도 측정 (실제 캡쳐 여러 장)"],
+  },
   {
     id: "quick",
     label: "간단 분석",

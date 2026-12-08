@@ -1,0 +1,194 @@
+/**
+ * 프로젝트 분석: 피그마·기획서 링크를 프로젝트로 저장 → 사진만 넣고 분석하기.
+ * 저장(E2E-33)은 실제 백엔드로, 피그마·Confluence·AI 응답은 이 테스트 안에서만 가로챈다(실제 토큰 없음).
+ * 백엔드 동작: backend/tests/test_projects.py, 추천 계산: src/modules/project/match.test.ts
+ */
+import { expect, test, type Page } from "@playwright/test";
+import fs from "node:fs";
+import type { Project, SourcesStatus } from "../src/core/api";
+import { LANDSCAPE, PORTRAIT, fixture, pasteImage } from "./helpers";
+
+const DEFECT = fixture("phone-portrait-defect.png");
+const AI_STATUS = { provider: "test-fake", external: true, external_enabled: true, available: true, reason: null };
+const ON: SourcesStatus = { figma: true, confluence: true, confluence_site: "example.atlassian.net", max_spec_chars: 20000 };
+const OFF: SourcesStatus = { figma: false, confluence: false, confluence_site: null, max_spec_chars: 20000 };
+const TIMEOUT = 20_000;
+
+const PROJECT: Project = {
+  id: "0123456789ab",
+  name: "오늘뭐입지",
+  figma_url: "https://www.figma.com/design/CoJwTyQKsFvy2s1atuWCFe/OMIP",
+  spec_url: "https://example.atlassian.net/wiki/spaces/Q/pages/1/SPEC",
+  skip_confirm: false,
+};
+const SCREENS = [
+  { node_id: "1:10", name: "④ 데스크톱 관리자", page: "화면", width: 1280, height: 800 },
+  { node_id: "1:43", name: "① 메인 화면", page: "화면", width: 360, height: 780 },
+];
+const SPEC_TEXT = "# 오늘뭐입지\n## 4.1 메인 화면\n- 제목: 오늘 언제 나가세요?\n## 4.4 데스크톱 관리자\n- 표 3열";
+
+function summary(mode: string) {
+  return {
+    request_hash: "c".repeat(64),
+    provider: "test-fake",
+    external: true,
+    mode,
+    reference_id: mode === "design" ? "ref-1" : null,
+    images: [
+      ...(mode === "design" ? [{ image_id: "ref-1", width: 720, height: 1560 }] : []),
+      { image_id: "img-1", width: 540, height: 1170 },
+    ].map((i) => ({ ...i, media_type: "image/png", bytes: 1000, sha256: "d".repeat(64) })),
+    prompt_chars: 1200,
+    estimate: null,
+    cached: false,
+    expires_in_seconds: 600,
+  };
+}
+const ANALYZE = {
+  provider: "test-fake",
+  cached: false,
+  result: {
+    ok: true,
+    summary: "제목 문구가 시안·기획서와 다름",
+    warnings: [],
+    error: null,
+    rejected: [],
+    findings: [{ image_id: "img-1", status: "found", label: "제목 문구", reason: "기획서: 오늘 언제 나가세요?", confidence: 0.9, box: { x: 0.1, y: 0.1, width: 0.8, height: 0.05 } }],
+  },
+};
+
+async function mock(page: Page, opts: { sources?: SourcesStatus; project?: Project } = {}) {
+  const project = opts.project ?? PROJECT;
+  const sent = { prepare: [] as string[], analyze: 0, screens: 0, image: [] as string[], confluence: 0 };
+  await page.route("**/api/ai/status", (r) => r.fulfill({ json: AI_STATUS }));
+  await page.route("**/api/sources/status", (r) => r.fulfill({ json: opts.sources ?? ON }));
+  await page.route("**/api/projects", (r) => r.fulfill({ json: { projects: [project] } }));
+  await page.route("**/api/projects/*/screens", (r) => {
+    sent.screens++;
+    return r.fulfill({ json: { screens: SCREENS, truncated: false } });
+  });
+  await page.route("**/api/projects/*/thumbnails", (r) =>
+    r.fulfill({ json: { thumbnails: { "1:10": fs.readFileSync(LANDSCAPE).toString("base64"), "1:43": fs.readFileSync(PORTRAIT).toString("base64") } } }),
+  );
+  await page.route("**/api/projects/*/screens/*/image", (r) => {
+    sent.image.push(r.request().url());
+    return r.fulfill({ body: fs.readFileSync(PORTRAIT), contentType: "image/png", headers: { "X-Source-Name": "figma-1-43.png" } });
+  });
+  await page.route("**/api/sources/confluence", (r) => {
+    sent.confluence++;
+    return r.fulfill({ json: { page_id: "1", title: "SPEC-OMIP-01", text: SPEC_TEXT, chars: SPEC_TEXT.length } });
+  });
+  await page.route("**/api/ai/prepare", (r) => {
+    const body = r.request().postDataBuffer()!.toString("utf8");
+    sent.prepare.push(body);
+    return r.fulfill({ json: summary(body.includes('"mode":"design"') ? "design" : "spec") });
+  });
+  await page.route("**/api/ai/analyze", (r) => {
+    sent.analyze++;
+    return r.fulfill({ json: ANALYZE });
+  });
+  return sent;
+}
+
+test("E2E-33 프로젝트를 저장하면 다시 열어도 선택돼 있다 (실제 백엔드 저장)", async ({ page }) => {
+  await page.route("**/api/ai/status", (r) => r.fulfill({ json: AI_STATUS }));
+  const name = `E2E ${Date.now()}`; // 병렬 테스트가 같은 데이터 폴더를 쓰므로 이름이 겹치지 않게
+  await page.goto("/");
+  await expect(page.getByTestId("project-page")).toBeVisible(); // 첫 화면
+  await page.getByTestId("project-new").click();
+  // 피그마·기획서 둘 다 없으면 서버가 거부
+  await page.getByTestId("project-name").fill(name);
+  await page.getByTestId("project-save").click();
+  await expect(page.getByTestId("project-form-error")).toContainText("하나는");
+
+  await page.getByTestId("project-figma").fill(PROJECT.figma_url);
+  await page.getByTestId("project-save").click();
+  await expect(page.getByTestId("project-form")).toHaveCount(0);
+  await expect(page.getByTestId("project-select").locator("option:checked")).toHaveText(name);
+
+  await page.reload();
+  await expect(page.getByTestId("project-select").locator("option:checked")).toHaveText(name);
+
+  // 정리: 수정 → 삭제(두 번 눌러야 삭제)
+  await page.getByTestId("project-edit").click();
+  await page.getByTestId("project-delete").click();
+  await expect(page.getByTestId("project-delete")).toHaveText("한 번 더 누르면 삭제");
+  await page.getByTestId("project-delete").click();
+  await expect(page.getByTestId("project-select").locator("option", { hasText: name })).toHaveCount(0);
+});
+
+test("E2E-34 불러오기 → 사진 붙여넣기 → 비슷한 화면·기획서 부분 자동 추천 → 확인 후 보내기", async ({ page }) => {
+  const sent = await mock(page);
+  await page.goto("/");
+  await expect(page.getByTestId("project-plan")).toContainText("불러오기");
+  await page.getByTestId("project-load").click();
+  await expect(page.getByTestId("project-loaded")).toContainText("피그마 화면 2개");
+  await expect(page.getByTestId("project-loaded")).toContainText("부분 3개");
+  expect(sent.screens).toBe(1);
+
+  await pasteImage(page, DEFECT); // Ctrl+V
+  await expect(page.getByTestId("project-capture-preview")).toBeVisible();
+  // 세로 휴대폰 사진 → 세로 시안이 추천되고, 기획서는 화면 이름이 같은 부분
+  await expect(page.getByTestId("project-screen")).toHaveValue("1:43", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-section").locator("option:checked")).toHaveText(/4\.1 메인 화면/);
+  await expect(page.getByTestId("project-screen-thumb")).toBeVisible();
+
+  await page.getByTestId("project-analyze").click();
+  await expect(page.getByTestId("project-confirm")).toBeVisible({ timeout: TIMEOUT });
+  await expect(page.getByTestId("project-confirm")).toContainText('피그마 "① 메인 화면" + 기획서 "4.1 메인 화면"');
+  expect(sent.image[0]).toContain("/screens/1-43/image");
+  expect(sent.prepare[0]).toContain('"mode":"design"');
+  expect(sent.prepare[0]).toContain("오늘 언제 나가세요");
+  expect(sent.prepare[0]).not.toContain("표 3열"); // 고른 부분만 보낸다
+  expect(sent.analyze).toBe(0);
+
+  await page.getByTestId("project-send").click();
+  await expect(page.getByTestId("quick-findings")).toContainText("기획서: 오늘 언제 나가세요?");
+  await expect(page.getByTestId("quick-box")).toHaveCount(1);
+  expect(sent.analyze).toBe(1);
+});
+
+test("E2E-35 추천이 틀리면 바꿀 수 있고, 기획서만으로도 보낼 수 있다", async ({ page }) => {
+  const sent = await mock(page);
+  await page.goto("/");
+  await page.getByTestId("project-load").click();
+  await page.getByTestId("project-capture-file").setInputFiles(DEFECT);
+  await expect(page.getByTestId("project-screen")).toHaveValue("1:43", { timeout: TIMEOUT });
+
+  // 다른 화면으로 바꾸면 기획서 부분도 그 화면 이름으로 다시 추천
+  await page.getByTestId("project-screen").selectOption("1:10");
+  await expect(page.getByTestId("project-section").locator("option:checked")).toHaveText(/4\.4 데스크톱 관리자/);
+  // 시안 없이 기획서 전체
+  await page.getByTestId("project-screen").selectOption("");
+  await page.getByTestId("project-section").selectOption("-1");
+  await page.getByTestId("project-analyze").click();
+  await expect(page.getByTestId("project-confirm")).toBeVisible({ timeout: TIMEOUT });
+  expect(sent.image).toHaveLength(0);
+  expect(sent.prepare[0]).toContain('"mode":"spec"');
+  expect(sent.prepare[0]).toContain("표 3열");
+});
+
+test("E2E-36 '확인 없이 바로 보내기' 프로젝트는 분석하기 한 번에 결과까지", async ({ page }) => {
+  const sent = await mock(page, { project: { ...PROJECT, skip_confirm: true } });
+  await page.goto("/");
+  await page.getByTestId("project-load").click();
+  await page.getByTestId("project-capture-file").setInputFiles(DEFECT);
+  await expect(page.getByTestId("project-screen")).toHaveValue("1:43", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-plan")).toContainText("바로 보냅니다");
+  await page.getByTestId("project-analyze").click();
+  await expect(page.getByTestId("quick-findings")).toContainText("제목 문구", { timeout: TIMEOUT });
+  await expect(page.getByTestId("project-confirm")).toHaveCount(0);
+  expect(sent.analyze).toBe(1);
+});
+
+test("E2E-37 토큰이 없으면 불러오기는 외부 호출 없이 이유만 보여준다", async ({ page }) => {
+  const sent = await mock(page, { sources: OFF });
+  await page.goto("/");
+  await page.getByTestId("project-load").click();
+  await expect(page.getByTestId("project-load-error")).toHaveCount(2);
+  await expect(page.getByTestId("project-load-error").first()).toContainText("DEFECTLENS_FIGMA_TOKEN");
+  await page.getByTestId("project-capture-file").setInputFiles(DEFECT);
+  await expect(page.getByTestId("project-plan")).toContainText("비교할 피그마 화면이나 기획서가 없습니다");
+  await expect(page.getByTestId("project-analyze")).toBeDisabled();
+  expect(sent.screens + sent.confluence + sent.prepare.length).toBe(0);
+});

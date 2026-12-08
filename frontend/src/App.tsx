@@ -5,6 +5,7 @@ import { useTheme } from "./core/theme";
 import { WorkspaceProvider } from "./modules/annotation-editor/WorkspaceContext";
 import { AiAnalysisPage } from "./pages/AiAnalysisPage";
 import { ImageEditorPage } from "./pages/ImageEditorPage";
+import { ProjectPage } from "./pages/ProjectPage";
 import { QuickAnalysisPage } from "./pages/QuickAnalysisPage";
 import { HomePage, PlannedPage, SettingsPage, StatusBadge } from "./pages/OtherPages";
 
@@ -80,7 +81,7 @@ function ExternalToggle({ ai, onChange }: { ai: AiGateStatus | null; onChange: (
 }
 
 export default function App() {
-  const [page, setPage] = useState<PageId>(() => (location.hash.slice(1) as PageId) || "quick");
+  const [page, setPage] = useState<PageId>(() => (location.hash.slice(1) as PageId) || "project");
   const [theme, setTheme] = useTheme();
   const [health, ai, setAi] = useHealth();
 
@@ -132,6 +133,8 @@ export default function App() {
             <ImageEditorPage health={health} />
           ) : page === "home" ? (
             <HomePage onNavigate={setPage} health={health} />
+          ) : page === "project" ? (
+            <ProjectPage onNavigate={setPage} />
           ) : page === "quick" ? (
             <QuickAnalysisPage onNavigate={setPage} />
           ) : page === "ai-analysis" ? (

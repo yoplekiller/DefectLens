@@ -3,6 +3,9 @@
 > 마지막 갱신: 2026-12-08 · **main = 41e46b2 (작업 브랜치 전부 병합)** · 원격 https://github.com/yoplekiller/DefectLens (**public**, 원격엔 main만 — 병합된 16개 브랜치 삭제, 로컬 브랜치는 기록용으로 남김) · CI 초록(수동 실행 run 47840314527, E2E 32 passed·flaky 0)
 
 ## 1. 지금 상태 한 줄
+**2026-12-08 방향 전환 → 프로젝트 분석(`feat/projects`, 미병합·미push)**: 프로젝트마다 피그마·기획서 링크 저장 → 불러오기 → 사진만 넣으면 화면·기획서 부분 자동 추천(바꿀 수 있음) → 분석하기. 새 첫 화면. test.ps1 ALL PASSED(pytest 283·Vitest 127·E2E 37). **실제 피그마 0회·추천 정확도 미측정** → 다음은 피그마 토큰 받아 실제 프로젝트로 확인. 상세 `docs/changes/2026-12-08-projects.md`.
+
+이전 상태:
 **Gemini 제공자 추가 + 이 프로젝트 첫 실제 AI 실측 완료** (`feat/gemini-provider`, 2026-12-07). `gemini-3.8-flash`, 합성 24건씩: 티켓 탐지 85.0%·IoU 0.775, **시안 비교 탐지 93.8%·IoU 0.912**, 정상 화면 정확도 둘 다 100%. 같은 '버튼 누락'이 캡쳐만 50% → 시안 비교 100%. pytest 216. 상세 `docs/changes/2026-12-07-gemini-provider.md`.
 - 시안 비교 1~3단계(`feat/design-compare`)는 이 브랜치에 포함됨 → 병합은 design-compare → gemini 순서 또는 gemini 하나로.
 - Anthropic(Step 8)은 여전히 코드만(결제·인증 대기). 이제 필수는 아님 — Gemini로 실측 경로가 열림.

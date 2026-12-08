@@ -74,9 +74,9 @@ async function mock(page: Page, sources: SourcesStatus = OFF) {
   return sent;
 }
 
-test("E2E-27 간단 분석이 첫 화면이고, 토큰이 없으면 링크 가져오기는 꺼져 있다", async ({ page }) => {
+test("E2E-27 간단 분석: 토큰이 없으면 링크 가져오기는 꺼져 있다 (12-08부터 첫 화면은 프로젝트 분석)", async ({ page }) => {
   const sent = await mock(page, OFF);
-  await page.goto("/");
+  await page.goto("/#quick");
   await expect(page.getByTestId("quick-page")).toBeVisible();
   await expect(page.getByTestId("quick-figma-url")).toBeDisabled();
   await expect(page.getByTestId("quick-figma-off")).toContainText("DEFECTLENS_FIGMA_TOKEN");

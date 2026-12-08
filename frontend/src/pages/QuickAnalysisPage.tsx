@@ -20,18 +20,18 @@ import { useWorkspace } from "../modules/annotation-editor/WorkspaceContext";
 import { loadImageFile, type ImageDoc } from "../modules/image-input/loadImage";
 import { frameName, isVideoFile, planQuick } from "../modules/quick/plan";
 
-const CAPTURE_ID = "img-1";
-const REFERENCE_ID = "ref-1";
-const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp";
+export const CAPTURE_ID = "img-1";
+export const REFERENCE_ID = "ref-1";
+export const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp";
 const DEFAULT_MAX_SPEC = 20000;
 
-type Phase =
+export type Phase =
   | { kind: "idle" }
   | { kind: "busy"; text: string }
   | { kind: "confirm"; summary: AiPrepareSummary; label: string; specChars: number }
   | { kind: "result"; response: AiAnalyzeResponse; capture: ImageDoc };
 
-const inputCls =
+export const inputCls =
   "w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
 
 /**
@@ -329,7 +329,7 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
   );
 }
 
-function Card({ n, title, hint, testId, children }: { n: string; title: string; hint: string; testId: string; children: ReactNode }) {
+export function Card({ n, title, hint, testId, children }: { n: string; title: string; hint: string; testId: string; children: ReactNode }) {
   return (
     <section className="space-y-2 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900" data-testid={testId}>
       <div>
@@ -376,7 +376,7 @@ function LinkRow(props: {
   );
 }
 
-function Preview({ doc, empty, testId, onClear }: { doc: ImageDoc | null; empty: string; testId: string; onClear: () => void }) {
+export function Preview({ doc, empty, testId, onClear }: { doc: ImageDoc | null; empty: string; testId: string; onClear: () => void }) {
   if (!doc)
     return (
       <div className="flex h-44 items-center justify-center rounded border border-dashed border-slate-300 text-sm text-slate-500 dark:border-slate-700" data-testid={`${testId}-empty`}>
@@ -398,7 +398,7 @@ function Preview({ doc, empty, testId, onClear }: { doc: ImageDoc | null; empty:
   );
 }
 
-function FileButton({ accept, label, testId, onFile }: { accept: string; label: string; testId: string; onFile: (f: File) => void }) {
+export function FileButton({ accept, label, testId, onFile }: { accept: string; label: string; testId: string; onFile: (f: File) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -437,7 +437,7 @@ function VideoPicker({ url, busy, onUse, onClose }: { url: string; busy: boolean
   );
 }
 
-function QuickResult({ phase, onOpenEditor, onReset }: { phase: Extract<Phase, { kind: "result" }>; onOpenEditor: () => void; onReset: () => void }) {
+export function QuickResult({ phase, onOpenEditor, onReset }: { phase: Extract<Phase, { kind: "result" }>; onOpenEditor: () => void; onReset: () => void }) {
   const r = phase.response.result;
   if (!r.ok)
     return (

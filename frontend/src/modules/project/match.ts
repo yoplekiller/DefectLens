@@ -1,0 +1,156 @@
+/**
+ * 프로젝트 분석의 "어느 화면·어느 기획서 부분과 비교할지" 추천. AI·네트워크 없음, 순수 함수.
+ * 추천은 미리 골라 두는 것일 뿐이고, 사용자가 화면에서 바꿀 수 있다(틀린 추천을 숨기지 않게 점수도 보여줌).
+ */
+
+// ---------------------------------------------------------------- 기획서 → 부분(제목 단위)
+
+export interface SpecSection {
+  title: string;
+  level: number;
+  /** 제목 줄 + 하위 제목까지 포함한 본문 */
+  text: string;
+}
+
+const HEADING = /^(#{1,6})\s+(.+?)\s*$/;
+
+/** Confluence 변환 텍스트(제목 = "# ", "## " …)를 제목 단위로 나눈다. 각 부분은 다음 같은·상위 제목 전까지(하위 제목 포함). */
+export function splitSections(text: string): SpecSection[] {
+  const lines = text.split(/\r?\n/);
+  const heads: { i: number; level: number; title: string }[] = [];
+  lines.forEach((l, i) => {
+    const m = HEADING.exec(l);
+    if (m) heads.push({ i, level: m[1].length, title: m[2] });
+  });
+  return heads.map((h, k) => {
+    const end = heads.slice(k + 1).find((n) => n.level <= h.level)?.i ?? lines.length;
+    return { title: h.title, level: h.level, text: lines.slice(h.i, end).join("\n").trim() };
+  });
+}
+
+/** 비교용 이름: 번호(①, 4.1, 1.)·괄호·기호·공백을 뺀다 */
+export function normalizeName(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[①-⑳⓫-⓴]/g, "") // ① ~ ⑳
+    .replace(/^\s*\d+(\.\d+)*\.?\s*/, "")
+    .replace(/[()[\]{}<>「」『』"'`·.,:;!?~\-_/\|#*+=]/g, "")
+    .replace(/\s+/g, "");
+}
+
+function bigrams(s: string): Map<string, number> {
+  const m = new Map<string, number>();
+  for (let i = 0; i < s.length - 1; i++) {
+    const g = s.slice(i, i + 2);
+    m.set(g, (m.get(g) ?? 0) + 1);
+  }
+  return m;
+}
+
+/** 2-gram Dice 유사도 0~1. 한 글자 이름은 같을 때만 1 */
+export function nameSimilarity(a: string, b: string): number {
+  const x = normalizeName(a);
+  const y = normalizeName(b);
+  if (!x || !y) return 0;
+  if (x.length < 2 || y.length < 2) return x === y ? 1 : 0;
+  const bx = bigrams(x);
+  const by = bigrams(y);
+  let common = 0;
+  for (const [g, n] of bx) common += Math.min(n, by.get(g) ?? 0);
+  return (2 * common) / (x.length - 1 + (y.length - 1));
+}
+
+export const SECTION_MIN_SCORE = 0.3;
+
+/**
+ * 화면 이름과 가장 비슷한 기획서 부분. 점수가 SECTION_MIN_SCORE 미만이면 null(추측하지 않음).
+ * 같은 점수면 더 깊은(구체적인) 제목, 그다음 먼저 나온 것.
+ */
+export function recommendSection(screenName: string, sections: SpecSection[]): { index: number; score: number } | null {
+  let best: { index: number; score: number } | null = null;
+  sections.forEach((s, index) => {
+    const score = nameSimilarity(screenName, s.title);
+    if (score < SECTION_MIN_SCORE) return;
+    if (!best || score > best.score || (score === best.score && s.level > sections[best.index].level)) best = { index, score };
+  });
+  return best;
+}
+
+// ---------------------------------------------------------------- 캡쳐 → 피그마 화면(모양 비교)
+
+export interface Rgba {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray | Uint8Array;
+}
+
+export const GRID_W = 16;
+export const GRID_H = 32;
+
+/**
+ * 이미지의 위쪽 일부(가로세로 비율 aspect = 높이/폭)를 GRID_W×GRID_H 회색 격자로 줄인다(칸 평균).
+ * 화면 길이가 달라도(스크롤 긴 시안 vs 한 화면 캡쳐) 위에서부터 같은 비율만 비교하기 위해.
+ */
+export function grayGrid(img: Rgba, aspect: number): Float32Array {
+  const h = Math.min(img.height, Math.max(1, Math.round(img.width * aspect)));
+  const out = new Float32Array(GRID_W * GRID_H);
+  const cnt = new Float32Array(GRID_W * GRID_H);
+  for (let y = 0; y < h; y++) {
+    const gy = Math.min(GRID_H - 1, Math.floor((y * GRID_H) / h));
+    for (let x = 0; x < img.width; x++) {
+      const gx = Math.min(GRID_W - 1, Math.floor((x * GRID_W) / img.width));
+      const o = (y * img.width + x) * 4;
+      out[gy * GRID_W + gx] += 0.299 * img.data[o] + 0.587 * img.data[o + 1] + 0.114 * img.data[o + 2];
+      cnt[gy * GRID_W + gx] += 1;
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i] = cnt[i] ? out[i] / cnt[i] : 0;
+  return out;
+}
+
+/** 피어슨 상관계수(-1~1). 밝기·대비가 달라도 배치가 같으면 높다. 한쪽이 단색이면 0 */
+export function correlation(a: Float32Array, b: Float32Array): number {
+  const n = a.length;
+  let ma = 0;
+  let mb = 0;
+  for (let i = 0; i < n; i++) {
+    ma += a[i];
+    mb += b[i];
+  }
+  ma /= n;
+  mb /= n;
+  let cov = 0;
+  let va = 0;
+  let vb = 0;
+  for (let i = 0; i < n; i++) {
+    const da = a[i] - ma;
+    const db = b[i] - mb;
+    cov += da * db;
+    va += da * da;
+    vb += db * db;
+  }
+  return va && vb ? cov / Math.sqrt(va * vb) : 0;
+}
+
+export interface ScreenScore {
+  id: string;
+  score: number;
+}
+
+/** 두 화면이 비교하는 높이 비율: 짧은 쪽(높이/폭)에 맞춘다 */
+export function commonAspect(a: Rgba, b: Rgba): number {
+  return Math.min(a.height / a.width, b.height / b.width);
+}
+
+/** 캡쳐와 모양이 비슷한 순서로 화면을 정렬한다 */
+export function rankScreens(capture: Rgba, screens: { id: string; img: Rgba }[]): ScreenScore[] {
+  return screens
+    .map(({ id, img }) => {
+      const aspect = commonAspect(capture, img);
+      return { id, score: correlation(grayGrid(capture, aspect), grayGrid(img, aspect)) };
+    })
+    .sort((x, y) => y.score - x.score);
+}
+
+/** 1위와 2위 점수 차가 이보다 작으면 "추천이 확실하지 않음"으로 보여준다 */
+export const CLOSE_MARGIN = 0.05;

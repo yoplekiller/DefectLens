@@ -208,3 +208,78 @@ export async function fetchConfluencePage(url: string): Promise<ConfluencePageTe
   if (!res.ok) return failDetail(res, "Confluence 가져오기 실패");
   return (await res.json()) as ConfluencePageText;
 }
+
+// ---------------------------------------------------------------- 프로젝트 (/api/projects/*)
+
+export interface Project {
+  id: string;
+  name: string;
+  figma_url: string;
+  spec_url: string;
+  /** true면 '분석하기' 한 번에 바로 보낸다(보낼 내용 확인 화면 생략). 기본 false */
+  skip_confirm: boolean;
+}
+export type ProjectInput = Omit<Project, "id">;
+
+export interface FigmaScreen {
+  node_id: string;
+  name: string;
+  page: string;
+  width: number | null;
+  height: number | null;
+}
+
+export async function listProjects(): Promise<Project[]> {
+  const res = await fetch("/api/projects");
+  if (!res.ok) return failDetail(res, "프로젝트 목록 읽기 실패");
+  return ((await res.json()) as { projects: Project[] }).projects;
+}
+
+export async function saveProject(input: ProjectInput, id?: string): Promise<Project> {
+  const res = await fetch(id ? `/api/projects/${id}` : "/api/projects", {
+    method: id ? "PUT" : "POST",
+    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return failDetail(res, "프로젝트 저장 실패");
+  return (await res.json()) as Project;
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  const res = await fetch(`/api/projects/${id}`, { method: "DELETE", headers: CLIENT_HEADER });
+  if (!res.ok) await failDetail(res, "프로젝트 삭제 실패");
+}
+
+export async function fetchProjectScreens(id: string): Promise<FigmaScreen[]> {
+  const res = await fetch(`/api/projects/${id}/screens`, { method: "POST", headers: CLIENT_HEADER });
+  if (!res.ok) return failDetail(res, "피그마 화면 목록 가져오기 실패");
+  return ((await res.json()) as { screens: FigmaScreen[] }).screens;
+}
+
+/** 화면 미리보기(작은 PNG) node_id → Blob */
+export async function fetchScreenThumbnails(id: string, nodeIds: string[]): Promise<Record<string, Blob>> {
+  const res = await fetch(`/api/projects/${id}/thumbnails`, {
+    method: "POST",
+    headers: { ...CLIENT_HEADER, "Content-Type": "application/json" },
+    body: JSON.stringify({ node_ids: nodeIds }),
+  });
+  if (!res.ok) return failDetail(res, "피그마 미리보기 가져오기 실패");
+  const { thumbnails } = (await res.json()) as { thumbnails: Record<string, string> };
+  const out: Record<string, Blob> = {};
+  for (const [k, b64] of Object.entries(thumbnails)) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    out[k] = new Blob([bytes], { type: "image/png" });
+  }
+  return out;
+}
+
+export async function fetchScreenImage(id: string, nodeId: string): Promise<{ blob: Blob; name: string }> {
+  const res = await fetch(`/api/projects/${id}/screens/${encodeURIComponent(nodeId.replace(":", "-"))}/image`, {
+    method: "POST",
+    headers: CLIENT_HEADER,
+  });
+  if (!res.ok) return failDetail(res, "피그마 화면 가져오기 실패");
+  return { blob: await res.blob(), name: res.headers.get("X-Source-Name") ?? "figma.png" };
+}
