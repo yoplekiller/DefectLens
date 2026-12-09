@@ -153,6 +153,9 @@ def test_design_prompt_lists_reference_and_capture_and_keeps_ticket_mode_unchang
     # 결함이 아닌 차이(데이터) 지시와 '시안: / 실제:' 설명 형식이 들어 있어야 함
     for must in ("실제 데이터", "시안: … / 실제: …", "빈 배열"):
         assert must in SYSTEM_PROMPT_DESIGN
+    # 12-09: 기획서가 있으면 숫자·문구도 '기획서 규칙'으로는 확인(데이터 제외 규칙의 예외), 시안과 다르다는 것만으로는 결함 아님
+    for must in ("기획서 규칙 확인", "시안 값과 다르다는 것만으로는 결함이 아닙니다", "시안 비교 기준(요소 누락·추가, 색, 위치)은 그대로", "기획서: … / 실제: …", "규칙을 적용할 수 없으면 결함으로 보지 않습니다"):
+        assert must in SYSTEM_PROMPT_DESIGN and must in SYSTEM_PROMPT_DESIGN_PIXEL
     # 기존 티켓 모드는 그대로
     t = build_prompt(AnalysisRequest((_img("img-1"),), issue))
     assert t.system == SYSTEM_PROMPT and "기준 시안" not in t.user
