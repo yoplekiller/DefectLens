@@ -3,8 +3,9 @@
 QA 결함 증적 편집 도구 — 스크린샷을 **붙여넣고, 표시하고, 바로 복사해서** 티켓에 붙입니다.
 원본은 절대 바꾸지 않고, 외부로 아무것도 보내지 않습니다.
 
-> **현재 상태 (2026-12-08): Phase 1 이미지 편집 완료 + Phase 2 AI 결함 분석 진행 중**
-> 첫 화면은 **간단 분석**(시안·기획서 + 내 캡쳐 → 다른 곳 표시). AI 제공자는 Gemini·Anthropic을 연결했고(기본 none, 외부 전송 기본 꺼짐), 실제 호출로 확인한 것은 Gemini·Confluence까지입니다(피그마·Anthropic은 미확인). 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**('준비 중' 표시). 버튼별 동작은 **[동작 설명](docs/HOW_IT_WORKS.md)**, 계획은 [ROADMAP](docs/ROADMAP.md).
+> **현재 상태 (2026-12-09): Phase 1 이미지 편집 완료 + Phase 2 AI 결함 분석 진행 중**
+> 첫 화면은 **프로젝트 분석**입니다. 프로젝트마다 피그마·기획서(Confluence, 여러 개) 링크를 저장해 두고, 캡쳐만 넣으면 비슷한 시안 화면을 추천한 뒤 시안·기획서와 다른 곳을 표시합니다. AI 제공자는 Gemini·Anthropic을 연결했고(기본 none, 외부 전송 기본 꺼짐), 실제 호출로 확인한 것은 AI는 Gemini, 링크 연결은 Confluence·피그마입니다(Anthropic은 미확인). 모바일 증적 수집·동영상 편집·증적 보관함은 **아직 없습니다**('준비 중' 표시). 버튼별 동작은 **[동작 설명](docs/HOW_IT_WORKS.md)**, 계획은 [ROADMAP](docs/ROADMAP.md).
+> 12-09 실측(Gemini, Claude 채점, 각 3회): 결함 5개 넣은 합성 캡쳐에서 시안+기획서 규칙 비교로 ⑤ 화면 2/5 → 5/5, 정상 화면 오탐 0. 실제 앱 캡쳐 3장에서는 지적 45건 중 34건이 시안과 실제 앱이 원래 다른 부분, 오탐 3건 — [실측 기록](docs/changes/2026-12-09-real-app-captures.md), [프롬프트 변경](docs/changes/2026-12-09-design-prompt-spec-rules.md).
 - AI 분석 비용(1회 약 $0.0063, 유료 등급 단가 기준): [docs/COST.md](docs/COST.md)
 
 ![편집 화면](docs/images/editor-light.png)
