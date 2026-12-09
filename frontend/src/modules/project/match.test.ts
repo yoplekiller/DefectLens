@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOSE_MARGIN, correlation, grayGrid, mergeSpecPages, nameSimilarity, normalizeName, rankScreens, recommendSection, splitSections, type Rgba } from "./match";
+import { borderBox, CLOSE_MARGIN, correlation, grayGrid, mergeSpecPages, nameSimilarity, normalizeName, rankScreens, recommendSection, splitSections, type Rgba } from "./match";
 
 const SPEC = [
   "# 오늘뭐입지 기획서",
@@ -110,5 +110,53 @@ describe("화면 모양 비교", () => {
     const ranked = rankScreens(capture, [{ id: "memo", img: memo }, { id: "phone", img: phone }]);
     expect(ranked.map((r) => r.id)).toEqual(["phone", "memo"]);
     expect(ranked[1].shapeMismatch).toBe(true);
+  });
+});
+
+/** 사방에 m픽셀 흰 여백을 붙인다(피그마 내보내기처럼 여백 붙은 사진) */
+function pad(img: Rgba, m: number): Rgba {
+  const w = img.width + 2 * m, h = img.height + 2 * m;
+  const data = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let y = 0; y < img.height; y++)
+    data.set(img.data.subarray(y * img.width * 4, (y + 1) * img.width * 4), ((y + m) * w + m) * 4);
+  return { width: w, height: h, data };
+}
+
+function crop(img: Rgba, b: { x: number; y: number; w: number; h: number }): Rgba {
+  const data = new Uint8ClampedArray(b.w * b.h * 4);
+  for (let y = 0; y < b.h; y++) data.set(img.data.subarray(((b.y + y) * img.width + b.x) * 4, ((b.y + y) * img.width + b.x + b.w) * 4), y * b.w * 4);
+  return { width: b.w, height: b.h, data };
+}
+
+/** 회색 바탕(앱 배경) + 어두운 띠 */
+function grayScreen(w: number, h: number, bands: [number, number][]): Rgba {
+  const img = screen(w, h, bands);
+  for (let i = 0; i < img.data.length; i += 4) if (img.data[i] === 255) img.data.fill(235, i, i + 3);
+  return img;
+}
+
+describe("사진 바깥 단색 여백 (12-09: 여백 붙은 ⑥ 원본이 ⑤로 추천됨)", () => {
+  it("borderBox는 흰 여백 안쪽 범위를 돌려주고, 단색이면 null", () => {
+    expect(borderBox(pad(grayScreen(40, 80, [[0.2, 0.3]]), 6))).toEqual({ x: 6, y: 6, w: 40, h: 80 });
+    expect(borderBox(screen(20, 40, []))).toBeNull();
+  });
+  it("여백 붙은 사진은 여백을 뺀 쪽 점수로 같은 화면을 1위로 올린다", () => {
+    const design = grayScreen(40, 80, [[0.05, 0.1], [0.4, 0.5], [0.8, 0.85]]);
+    const decoy = grayScreen(40, 80, [[0.1, 0.15], [0.45, 0.55], [0.9, 0.95]]);
+    const capture = pad(design, 12);
+    const screens = [{ id: "decoy", img: decoy }, { id: "same", img: design }];
+    const plain = rankScreens(capture, screens);
+    const box = borderBox(capture)!;
+    const both = rankScreens(capture, screens, crop(capture, box));
+    expect(both[0].id).toBe("same");
+    expect(both[0].score).toBeGreaterThan(0.99);
+    expect(both.find((r) => r.id === "same")!.score).toBeGreaterThanOrEqual(plain.find((r) => r.id === "same")!.score);
+  });
+  it("여백 뺀 쪽이 더 낮으면 원본 점수를 그대로 쓴다 (실제 기기 캡쳐: 앱 안쪽 여백까지 잘리는 경우)", () => {
+    const design = grayScreen(40, 80, [[0.05, 0.1], [0.4, 0.5]]);
+    const badTrim = grayScreen(30, 40, [[0.6, 0.9]]);
+    const a = rankScreens(design, [{ id: "d", img: design }]);
+    const b = rankScreens(design, [{ id: "d", img: design }], badTrim);
+    expect(b[0].score).toBe(a[0].score);
   });
 });

@@ -175,14 +175,49 @@ export function commonAspect(a: Rgba, b: Rgba): number {
   return Math.min(a.height / a.width, b.height / b.width);
 }
 
-/** 캡쳐와 모양이 비슷한 순서로 화면을 정렬한다 */
-export function rankScreens(capture: Rgba, screens: { id: string; img: Rgba }[]): ScreenScore[] {
-  const capAspect = capture.height / capture.width;
+/** 테두리 색과 이만큼(채널 최대 차이, 0~255) 넘게 다르면 내용으로 본다 */
+export const BORDER_TOL = 12;
+
+/**
+ * 사진 바깥의 단색 여백(왼쪽 위 모서리 색과 거의 같은 테두리)을 뺀 내용 범위. 잘라낼 게 없으면 null.
+ * 2026-12-09: 피그마에서 내보낸 화면처럼 흰 여백·그림자가 붙은 사진은 시안(투명 여백을 잘라 비교)과 위치가 어긋나
+ * 결함 없는 ⑥ 원본이 ⑤로 추천됨. 단 실제 기기 캡쳐는 앱 바탕색이 테두리라 앱 안쪽 여백까지 잘려 점수가 떨어짐
+ * (실측 33%→11%) → 자른 것만 쓰지 않고 rankScreens가 원본·자른 것 중 높은 점수를 쓴다.
+ */
+export function borderBox(img: Rgba, tol = BORDER_TOL): { x: number; y: number; w: number; h: number } | null {
+  const { width: w, height: h, data } = img;
+  const r = data[0], g = data[1], b = data[2];
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      if (Math.max(Math.abs(data[o] - r), Math.abs(data[o + 1] - g), Math.abs(data[o + 2] - b)) > tol) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  if (x1 < 0) return null; // 단색
+  const box = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  return box.w === w && box.h === h ? null : box;
+}
+
+function scoreAgainst(capture: Rgba, img: Rgba): number | null {
+  if (img.height / img.width < (capture.height / capture.width) * MIN_ASPECT_RATIO) return null;
+  const aspect = commonAspect(capture, img);
+  return correlation(grayGrid(capture, aspect), grayGrid(img, aspect));
+}
+
+/**
+ * 캡쳐와 모양이 비슷한 순서로 화면을 정렬한다.
+ * trimmed(바깥 단색 여백을 뺀 캡쳐)를 주면 화면마다 원본·trimmed 중 높은 점수를 쓴다.
+ */
+export function rankScreens(capture: Rgba, screens: { id: string; img: Rgba }[], trimmed?: Rgba | null): ScreenScore[] {
   return screens
     .map(({ id, img }): ScreenScore => {
-      if (img.height / img.width < capAspect * MIN_ASPECT_RATIO) return { id, score: -1, shapeMismatch: true };
-      const aspect = commonAspect(capture, img);
-      return { id, score: correlation(grayGrid(capture, aspect), grayGrid(img, aspect)) };
+      const scores = [scoreAgainst(capture, img), trimmed ? scoreAgainst(trimmed, img) : null].filter((s): s is number => s !== null);
+      return scores.length ? { id, score: Math.max(...scores) } : { id, score: -1, shapeMismatch: true };
     })
     .sort((x, y) => Number(!!x.shapeMismatch) - Number(!!y.shapeMismatch) || y.score - x.score);
 }

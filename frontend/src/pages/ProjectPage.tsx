@@ -26,7 +26,7 @@ import { findingsToAnnotations } from "../modules/ai-analysis/aiResult";
 import { renderForAI } from "../modules/ai-analysis/privacyRender";
 import { useWorkspace } from "../modules/annotation-editor/WorkspaceContext";
 import { imageFilesFrom, loadImageFile, type ImageDoc } from "../modules/image-input/loadImage";
-import { CLOSE_MARGIN, mergeSpecPages, rankScreens, recommendSection, type Rgba, type ScreenScore, type SpecPage, type SpecSection } from "../modules/project/match";
+import { borderBox, CLOSE_MARGIN, mergeSpecPages, rankScreens, recommendSection, type Rgba, type ScreenScore, type SpecPage, type SpecSection } from "../modules/project/match";
 import { CAPTURE_ID, FileButton, IMAGE_ACCEPT, inputCls, Preview, QuickResult, REFERENCE_ID, type Phase } from "./QuickAnalysisPage";
 
 const LAST_KEY = "defectlens.lastProject";
@@ -97,6 +97,29 @@ async function toRgba(blob: Blob, width = RANK_WIDTH): Promise<Rgba> {
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(bmp, x, y, cw, ch, 0, 0, w, h);
   bmp.close();
+  return { width: w, height: h, data: ctx.getImageData(0, 0, w, h).data };
+}
+
+/** 추천용 캡쳐의 '바깥 단색 여백을 뺀' 비교 이미지. 여백이 없으면 null (borderBox 설명 참고) */
+async function toTrimmedRgba(blob: Blob, width = RANK_WIDTH): Promise<Rgba | null> {
+  const bmp = await createImageBitmap(blob);
+  const full = document.createElement("canvas");
+  full.width = bmp.width;
+  full.height = bmp.height;
+  const fctx = full.getContext("2d")!;
+  fctx.fillStyle = "#fff";
+  fctx.fillRect(0, 0, bmp.width, bmp.height);
+  fctx.drawImage(bmp, 0, 0);
+  bmp.close();
+  const box = borderBox({ width: full.width, height: full.height, data: fctx.getImageData(0, 0, full.width, full.height).data });
+  if (!box) return null;
+  const w = Math.min(width, box.w);
+  const h = Math.max(1, Math.round((box.h * w) / box.w));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(full, box.x, box.y, box.w, box.h, 0, 0, w, h);
   return { width: w, height: h, data: ctx.getImageData(0, 0, w, h).data };
 }
 
@@ -255,7 +278,11 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
     }
     void (async () => {
       const blob = await (await fetch(capture.url)).blob();
-      const ranked = rankScreens(await toRgba(blob), Object.entries(pool.thumbs).map(([id, t]) => ({ id, img: t.rgba })));
+      const ranked = rankScreens(
+        await toRgba(blob),
+        Object.entries(pool.thumbs).map(([id, t]) => ({ id, img: t.rgba })),
+        await toTrimmedRgba(blob),
+      );
       if (!alive) return;
       setRanking(ranked);
       setScreenId(ranked[0]?.id ?? "");
