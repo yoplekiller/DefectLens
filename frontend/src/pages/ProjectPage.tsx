@@ -26,7 +26,7 @@ import { findingsToAnnotations } from "../modules/ai-analysis/aiResult";
 import { renderForAI } from "../modules/ai-analysis/privacyRender";
 import { useWorkspace } from "../modules/annotation-editor/WorkspaceContext";
 import { imageFilesFrom, loadImageFile, type ImageDoc } from "../modules/image-input/loadImage";
-import { CLOSE_MARGIN, rankScreens, recommendSection, splitSections, type Rgba, type ScreenScore, type SpecSection } from "../modules/project/match";
+import { CLOSE_MARGIN, mergeSpecPages, rankScreens, recommendSection, type Rgba, type ScreenScore, type SpecPage, type SpecSection } from "../modules/project/match";
 import { CAPTURE_ID, FileButton, IMAGE_ACCEPT, inputCls, Preview, QuickResult, REFERENCE_ID, type Phase } from "./QuickAnalysisPage";
 
 const LAST_KEY = "defectlens.lastProject";
@@ -61,7 +61,17 @@ async function loadPool(pid: string): Promise<Pool> {
 /** 이 탭에서 불러온 기획서(Confluence는 호출 제한이 없어 저장하지 않고 필요할 때 다시 가져온다) */
 interface Loaded {
   spec: { title: string; text: string; sections: SpecSection[] } | null;
+  /** 불러온 기획서 페이지 수(여러 링크일 때 표시용) */
+  pages?: number;
   errors: string[];
+}
+
+/** 프로젝트의 기획서 링크들(한 줄에 하나) */
+export function specUrls(p: Pick<Project, "spec_url">): string[] {
+  return p.spec_url
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function when(iso?: string): string {
@@ -131,6 +141,8 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
   const [sectionIdx, setSectionIdx] = useState<number>(-1); // -1 = 기획서 전체
   const [sectionTouched, setSectionTouched] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  // '다시 분석'을 누른 뒤의 다음 전송은 같은 내용이어도 이전 결과를 쓰지 않고 새로 부른다(12-09: 버튼 이름과 동작이 달랐음)
+  const [refreshNext, setRefreshNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const project = projects?.find((p) => p.id === currentId) ?? null;
@@ -201,7 +213,7 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
   const loadSources = async (p: Project, again = false) => {
     setLoading(true);
     setError(null);
-    const next: Loaded = { spec: loaded[p.id]?.spec ?? null, errors: [] };
+    const next: Loaded = { spec: loaded[p.id]?.spec ?? null, pages: loaded[p.id]?.pages, errors: [] };
     if (p.figma_url && (again || !figmaSaved)) {
       if (!sources?.figma) next.errors.push("피그마 토큰(DEFECTLENS_FIGMA_TOKEN)이 없어 피그마 화면을 불러오지 않았습니다");
       else
@@ -214,15 +226,21 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
           next.errors.push((e as Error).message);
         }
     }
-    if (p.spec_url && !again) {
+    const urls = specUrls(p);
+    if (urls.length && !again) {
       if (!sources?.confluence) next.errors.push("Confluence 설정이 없어 기획서를 불러오지 않았습니다");
-      else
-        try {
-          const page = await fetchConfluencePage(p.spec_url);
-          next.spec = { title: page.title, text: page.text, sections: splitSections(page.text) };
-        } catch (e) {
-          next.errors.push((e as Error).message);
-        }
+      else {
+        const pages: SpecPage[] = [];
+        for (const [i, url] of urls.entries())
+          try {
+            const page = await fetchConfluencePage(url);
+            pages.push({ title: page.title, text: page.text });
+          } catch (e) {
+            next.errors.push(urls.length > 1 ? `기획서 ${i + 1}번째 링크: ${(e as Error).message}` : (e as Error).message);
+          }
+        next.spec = pages.length ? mergeSpecPages(pages) : null;
+        if (pages.length) next.pages = pages.length;
+      }
     }
     setLoaded((m) => ({ ...m, [p.id]: next }));
     setLoading(false);
@@ -301,7 +319,9 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
 
   const send = async (summary: AiPrepareSummary, cap: ImageDoc) => {
     setPhase({ kind: "busy", text: `${summary.provider}에 보내는 중…` });
-    setPhase({ kind: "result", response: await aiAnalyze(summary.request_hash), capture: cap });
+    const response = await aiAnalyze(summary.request_hash, refreshNext);
+    setRefreshNext(false);
+    setPhase({ kind: "result", response, capture: cap });
   };
 
   const analyze = async () => {
@@ -418,7 +438,11 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
           <span className="text-xs text-slate-600 dark:text-slate-400" data-testid="project-loaded">
             시안 {pool.screens.length}장
             {pool.meta.updated_at && ` (${pool.meta.source === "figma" ? "피그마" : "PNG"} ${when(pool.meta.updated_at)})`}
-            {data?.spec ? ` · 기획서 "${data.spec.title}" (부분 ${data.spec.sections.length}개)` : project.spec_url ? " · 기획서 아직 안 불러옴" : ""}
+            {data?.spec
+              ? ` · 기획서${(data.pages ?? 1) > 1 ? ` ${data.pages}개` : ""} "${data.spec.title}" (부분 ${data.spec.sections.length}개)`
+              : project.spec_url
+                ? ` · 기획서${specUrls(project).length > 1 ? ` ${specUrls(project).length}개` : ""} 아직 안 불러옴`
+                : ""}
             {project.skip_confirm && " · 확인 없이 바로 보냄"}
           </span>
         )}
@@ -554,7 +578,12 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
                 ))}
                 {phase.specChars > 0 && <li>기획서 {phase.specChars.toLocaleString()}자</li>}
                 <li>가림 처리 없음 — 사진에 개인정보가 있으면 취소하고 "이미지 편집"에서 가린 뒤 보내세요</li>
-                {phase.summary.cached && <li>같은 내용의 이전 결과가 있어 다시 호출하지 않습니다</li>}
+                {phase.summary.cached &&
+                  (refreshNext ? (
+                    <li data-testid="project-refresh-note">같은 내용의 이전 결과가 있지만 '다시 분석'이라 새로 부릅니다 (비용 발생)</li>
+                  ) : (
+                    <li>같은 내용의 이전 결과가 있어 다시 호출하지 않습니다</li>
+                  ))}
               </ul>
               <div className="flex gap-2">
                 <Button
@@ -575,7 +604,16 @@ export function ProjectPage({ onNavigate }: { onNavigate: (id: ModuleInfo["id"])
               </div>
             </div>
           )}
-          {phase.kind === "result" && <QuickResult phase={phase} onOpenEditor={() => openInEditor(phase)} onReset={() => setPhase({ kind: "idle" })} />}
+          {phase.kind === "result" && (
+            <QuickResult
+              phase={phase}
+              onOpenEditor={() => openInEditor(phase)}
+              onReset={() => {
+                setRefreshNext(true);
+                setPhase({ kind: "idle" });
+              }}
+            />
+          )}
         </section>
       )}
     </div>
@@ -643,8 +681,18 @@ function ProjectForm(props: {
       >
         <input data-testid="project-figma" className={inputCls} placeholder="https://www.figma.com/design/…" value={form.figma_url} onChange={(e) => set("figma_url", e.target.value)} />
       </Field>
-      <Field label="기획서 링크" hint={`Confluence 페이지${sources && !sources.confluence ? " · 지금은 Confluence 설정이 없어 저장만 됩니다" : ""}`}>
-        <input data-testid="project-spec" className={inputCls} placeholder="https://….atlassian.net/wiki/…/pages/…" value={form.spec_url} onChange={(e) => set("spec_url", e.target.value)} />
+      <Field
+        label="기획서 링크"
+        hint={`Confluence 페이지 — 한 줄에 하나, 여러 개 가능(화면마다 기획서가 나뉘어 있으면 모두 넣으세요, 최대 10개)${sources && !sources.confluence ? " · 지금은 Confluence 설정이 없어 저장만 됩니다" : ""}`}
+      >
+        <textarea
+          data-testid="project-spec"
+          className={inputCls}
+          rows={Math.min(6, Math.max(2, specUrls(form).length + 1))}
+          placeholder={"https://….atlassian.net/wiki/…/pages/…\nhttps://….atlassian.net/wiki/…/pages/… (다음 기획서)"}
+          value={form.spec_url}
+          onChange={(e) => set("spec_url", e.target.value)}
+        />
       </Field>
       <div className="space-y-1" data-testid="project-pngs">
         <span className="text-sm font-medium">또는 피그마 화면 PNG 직접 넣기 (토큰이 없을 때)</span>

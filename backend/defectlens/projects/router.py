@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 class ProjectBody(BaseModel):
     name: str = Field(default="", max_length=200)
     figma_url: str = Field(default="", max_length=4096)
-    spec_url: str = Field(default="", max_length=4096)
+    spec_url: str = Field(default="", max_length=24000)  # 기획서 링크 여러 개(줄바꿈 구분, 최대 10개)
     skip_confirm: bool = False
 
 

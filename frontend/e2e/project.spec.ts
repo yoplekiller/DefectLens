@@ -223,3 +223,51 @@ test("E2E-37 토큰이 없으면 불러오기는 외부 호출 없이 이유만 
   await expect(page.getByTestId("project-analyze")).toBeDisabled();
   expect(sent.sync + sent.confluence + sent.prepare.length).toBe(0);
 });
+
+test("E2E-38 기획서 링크 여러 개(한 줄에 하나)를 합쳐 고르고 보내며, '다시 분석'은 이전 결과를 쓰지 않고 새로 부른다", async ({ page }) => {
+  const SPEC2 = "https://example.atlassian.net/wiki/spaces/Q/pages/2/SPEC2";
+  const sent = await mock(page, { project: { ...PROJECT, spec_url: `${PROJECT.spec_url}\n${SPEC2}` } });
+  // 나중에 등록한 route가 먼저 → 링크마다 다른 기획서
+  const asked: string[] = [];
+  await page.route("**/api/sources/confluence", (r) => {
+    const { url } = r.request().postDataJSON() as { url: string };
+    asked.push(url);
+    return r.fulfill({
+      json: url === SPEC2
+        ? { page_id: "2", title: "SPEC-02 옷차림", text: "## 4. 규칙\n- 영하면 패딩", chars: 20 }
+        : { page_id: "1", title: "SPEC-OMIP-01", text: SPEC_TEXT, chars: SPEC_TEXT.length },
+    });
+  });
+  const refresh: boolean[] = [];
+  await page.route("**/api/ai/analyze", (r) => {
+    refresh.push((r.request().postDataJSON() as { refresh: boolean }).refresh);
+    return r.fulfill({ json: ANALYZE });
+  });
+
+  await page.goto("/");
+  await expect(page.getByTestId("project-loaded")).toContainText("기획서 2개 아직 안 불러옴");
+  await page.getByTestId("project-load").click();
+  await expect(page.getByTestId("project-loaded")).toContainText('기획서 2개 "SPEC-OMIP-01, SPEC-02 옷차림"');
+  expect(asked).toEqual([PROJECT.spec_url, SPEC2]);
+  // 두 기획서의 부분이 한 목록에: 페이지 전체 + 그 아래 제목
+  const options = await page.getByTestId("project-section").locator("option").allTextContents();
+  expect(options.map((o) => o.trim())).toEqual(expect.arrayContaining(["SPEC-OMIP-01", "4.1 메인 화면", "SPEC-02 옷차림", "4. 규칙"]));
+
+  await pasteImage(page, DEFECT);
+  await expect(page.getByTestId("project-screen")).toHaveValue("002", { timeout: TIMEOUT });
+  await page.getByTestId("project-section").selectOption({ label: "    4. 규칙" });
+  await page.getByTestId("project-analyze").click();
+  await expect(page.getByTestId("project-confirm")).toBeVisible({ timeout: TIMEOUT });
+  expect(sent.prepare[0]).toContain("영하면 패딩");
+  expect(sent.prepare[0]).toContain("SPEC-02 옷차림"); // 하위 부분에도 어느 기획서인지 붙는다
+  expect(sent.prepare[0]).not.toContain("오늘 언제 나가세요");
+  await page.getByTestId("project-send").click();
+  await expect(page.getByTestId("quick-box")).toHaveCount(1);
+
+  // 다시 분석 → 같은 내용이어도 새로 부른다
+  await page.getByRole("button", { name: "다시 분석" }).click();
+  await page.getByTestId("project-analyze").click();
+  await page.getByTestId("project-send").click();
+  await expect(page.getByTestId("quick-box")).toHaveCount(1);
+  expect(refresh).toEqual([false, true]);
+});

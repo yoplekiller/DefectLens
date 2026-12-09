@@ -28,6 +28,30 @@ export function splitSections(text: string): SpecSection[] {
   });
 }
 
+export interface SpecPage {
+  title: string;
+  text: string;
+}
+
+/**
+ * 기획서 여러 페이지를 하나로 합친다(12-09: 프로젝트에 기획서 링크 여러 개).
+ * - 1페이지면 예전과 똑같다(본문 그대로, 부분 = 그 페이지의 제목들).
+ * - 여러 페이지면 페이지마다 "페이지 전체" 부분(level 1)을 두고 그 아래 제목들을 한 단계씩 내린다.
+ *   하위 부분만 보내도 어느 기획서인지 알도록 본문 앞에 "# 페이지 제목"을 붙인다.
+ */
+export function mergeSpecPages(pages: SpecPage[]): { title: string; text: string; sections: SpecSection[] } {
+  if (pages.length === 1) return { title: pages[0].title, text: pages[0].text, sections: splitSections(pages[0].text) };
+  const sections: SpecSection[] = [];
+  const texts: string[] = [];
+  for (const p of pages) {
+    const whole = `# ${p.title}\n${p.text}`.trim();
+    texts.push(whole);
+    sections.push({ title: p.title, level: 1, text: whole });
+    for (const s of splitSections(p.text)) sections.push({ title: s.title, level: s.level + 1, text: `# ${p.title}\n${s.text}` });
+  }
+  return { title: pages.map((p) => p.title).join(", "), text: texts.join("\n\n"), sections };
+}
+
 /** 비교용 이름: 번호(①, 4.1, 1.)·괄호·기호·공백을 뺀다 */
 export function normalizeName(s: string): string {
   return s

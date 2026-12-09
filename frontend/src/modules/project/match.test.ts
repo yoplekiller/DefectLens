@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOSE_MARGIN, correlation, grayGrid, nameSimilarity, normalizeName, rankScreens, recommendSection, splitSections, type Rgba } from "./match";
+import { CLOSE_MARGIN, correlation, grayGrid, mergeSpecPages, nameSimilarity, normalizeName, rankScreens, recommendSection, splitSections, type Rgba } from "./match";
 
 const SPEC = [
   "# 오늘뭐입지 기획서",
@@ -29,6 +29,31 @@ describe("splitSections", () => {
   });
   it("제목이 없으면 빈 목록", () => {
     expect(splitSections("그냥 본문\n둘째 줄")).toEqual([]);
+  });
+});
+
+describe("mergeSpecPages (기획서 여러 개)", () => {
+  it("1페이지면 예전과 같다", () => {
+    const m = mergeSpecPages([{ title: "A", text: SPEC }]);
+    expect(m).toEqual({ title: "A", text: SPEC, sections: splitSections(SPEC) });
+  });
+  it("여러 페이지면 페이지 전체 부분을 두고 그 아래 제목을 한 단계 내리며, 하위 부분에도 페이지 제목을 붙인다", () => {
+    const m = mergeSpecPages([
+      { title: "SPEC-01 입력", text: "## 1. 개요\n입력 화면" },
+      { title: "SPEC-02 옷차림", text: "## 1. 개요\n옷\n## 4. 규칙\n- 영하면 패딩" },
+    ]);
+    expect(m.title).toBe("SPEC-01 입력, SPEC-02 옷차림");
+    expect(m.sections.map((s) => [s.level, s.title])).toEqual([
+      [1, "SPEC-01 입력"],
+      [3, "1. 개요"],
+      [1, "SPEC-02 옷차림"],
+      [3, "1. 개요"],
+      [3, "4. 규칙"],
+    ]);
+    expect(m.sections[4].text).toBe("# SPEC-02 옷차림\n## 4. 규칙\n- 영하면 패딩");
+    expect(m.text).toContain("# SPEC-01 입력\n## 1. 개요");
+    expect(m.text).toContain("- 영하면 패딩");
+    expect(m.sections[2].text).toBe("# SPEC-02 옷차림\n## 1. 개요\n옷\n## 4. 규칙\n- 영하면 패딩");
   });
 });
 

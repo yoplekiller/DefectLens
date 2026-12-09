@@ -51,6 +51,8 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
   const [video, setVideo] = useState<{ url: string; name: string } | null>(null);
   const [busySlot, setBusySlot] = useState<"figma" | "frame" | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  // '다시 분석' 뒤 다음 전송은 이전 결과를 쓰지 않고 새로 부른다(12-09)
+  const [refreshNext, setRefreshNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 지금 칸에 들어 있는 시안·기획서가 어느 링크에서 왔는지. 링크가 바뀌었거나 칸이 비었으면 분석하기 때 다시 가져온다.
   const [figmaFrom, setFigmaFrom] = useState<string | null>(null);
@@ -181,7 +183,9 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
     setError(null);
     setPhase({ kind: "busy", text: `${summary.provider}에 보내는 중…` });
     try {
-      setPhase({ kind: "result", response: await aiAnalyze(summary.request_hash), capture });
+      const response = await aiAnalyze(summary.request_hash, refreshNext);
+      setRefreshNext(false);
+      setPhase({ kind: "result", response, capture });
     } catch (e) {
       setError((e as Error).message);
       setPhase({ kind: "idle" });
@@ -308,7 +312,12 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
               ))}
               {phase.specChars > 0 && <li>기획서 {phase.specChars.toLocaleString()}자</li>}
               <li>가림 처리 없음 — 캡쳐에 개인정보가 있으면 취소하고 "이미지 편집"에서 가린 뒤 보내세요</li>
-              {phase.summary.cached && <li>같은 내용의 이전 결과가 있어 다시 호출하지 않습니다</li>}
+              {phase.summary.cached &&
+                (refreshNext ? (
+                  <li data-testid="quick-refresh-note">같은 내용의 이전 결과가 있지만 '다시 분석'이라 새로 부릅니다 (비용 발생)</li>
+                ) : (
+                  <li>같은 내용의 이전 결과가 있어 다시 호출하지 않습니다</li>
+                ))}
             </ul>
             <div className="flex gap-2">
               <Button variant="primary" data-testid="quick-send" onClick={() => void send(phase.summary)}>
@@ -322,7 +331,14 @@ export function QuickAnalysisPage({ onNavigate }: { onNavigate: (id: ModuleInfo[
         )}
 
         {phase.kind === "result" && (
-          <QuickResult phase={phase} onOpenEditor={() => openInEditor(phase)} onReset={() => setPhase({ kind: "idle" })} />
+          <QuickResult
+            phase={phase}
+            onOpenEditor={() => openInEditor(phase)}
+            onReset={() => {
+              setRefreshNext(true);
+              setPhase({ kind: "idle" });
+            }}
+          />
         )}
       </section>
     </div>

@@ -63,6 +63,26 @@ def test_rejects_bad_input(client, body, msg):
     assert client.get("/api/projects", headers=GUARD).json()["projects"] == []
 
 
+def test_several_spec_links_one_per_line(client):
+    """12-09: 기획서 링크 여러 개(줄바꿈 구분). 빈 줄·앞뒤 공백은 정리해서 저장"""
+    spec2 = SPEC.replace("123456", "654321")
+    r = new(client, spec_url=f"  {SPEC}\r\n\n{spec2}  \n")
+    assert r.status_code == 201 and r.json()["spec_url"] == f"{SPEC}\n{spec2}"
+
+
+@pytest.mark.parametrize(
+    "spec,msg",
+    [
+        (f"{SPEC}\nhttp://example.atlassian.net/wiki/x", "https://"),
+        (f"{SPEC}\n{SPEC}", "두 번"),
+        ("\n".join(f"{SPEC}{i}" for i in range(11)), "10개"),
+    ],
+)
+def test_rejects_bad_spec_lists(client, spec, msg):
+    r = new(client, spec_url=spec)
+    assert r.status_code == 400 and msg in r.json()["detail"]
+
+
 def test_duplicate_name_and_unknown_id(client):
     assert new(client).status_code == 201
     assert new(client).status_code == 409

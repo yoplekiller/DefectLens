@@ -21,6 +21,7 @@ from defectlens.sources.figma import parse_figma_file_url
 
 MAX_PROJECTS = 50
 MAX_NAME = 40
+MAX_SPEC_URLS = 10
 _ID = re.compile(r"^[0-9a-f]{12}$")
 
 
@@ -43,20 +44,26 @@ def clean(body: dict) -> dict:
     if len(name) > MAX_NAME:
         raise ProjectError(f"프로젝트 이름은 {MAX_NAME}자까지입니다")
     figma_url = str(body.get("figma_url") or "").strip()
-    spec_url = str(body.get("spec_url") or "").strip()
+    # 기획서 링크는 한 줄에 하나, 여러 개 가능(12-09: 화면마다 기획서가 나뉘어 있어 1개로는 결과 화면 규칙을 못 보냄).
+    # 저장 형식은 기존과 같은 spec_url 문자열(줄바꿈으로 구분) → 기존 projects.json 그대로 읽힘.
+    spec_urls = [s.strip() for s in str(body.get("spec_url") or "").splitlines() if s.strip()]
     if figma_url:
         try:
             parse_figma_file_url(figma_url)
         except SourceError as e:
             raise ProjectError(e.message) from e
-    if spec_url:
-        u = urlparse(spec_url)
+    if len(spec_urls) > MAX_SPEC_URLS:
+        raise ProjectError(f"기획서 링크는 {MAX_SPEC_URLS}개까지입니다")
+    for s in spec_urls:
+        u = urlparse(s)
         if u.scheme != "https" or not u.hostname:
-            raise ProjectError("기획서 링크는 https:// 로 시작하는 Confluence 페이지 주소여야 합니다")
-    for v in (figma_url, spec_url):
+            raise ProjectError("기획서 링크는 https:// 로 시작하는 Confluence 페이지 주소여야 합니다 (한 줄에 하나)")
+    if len(set(spec_urls)) != len(spec_urls):
+        raise ProjectError("같은 기획서 링크가 두 번 들어 있습니다")
+    for v in (figma_url, *spec_urls):
         if len(v) > 2048:
             raise ProjectError("링크가 너무 깁니다")
-    return {"name": name, "figma_url": figma_url, "spec_url": spec_url, "skip_confirm": bool(body.get("skip_confirm"))}
+    return {"name": name, "figma_url": figma_url, "spec_url": "\n".join(spec_urls), "skip_confirm": bool(body.get("skip_confirm"))}
 
 
 class ProjectStore:

@@ -32,7 +32,21 @@ export default defineConfig({
       command: `"${python}" -m defectlens`,
       cwd: path.resolve(here, "../backend"),
       url: `http://127.0.0.1:${BACKEND_PORT}/api/health`,
-      env: { DEFECTLENS_PORT: String(BACKEND_PORT), DEFECTLENS_DATA_DIR: process.env.DL_E2E_DATA! },
+      // 실제 키·제공자 설정은 물려받지 않는다(빈 값 = 설정 없음). 2026-12-09 사용자 환경변수에 gemini·피그마·Confluence를
+      // 등록한 뒤 E2E 백엔드가 그대로 물려받아 '제공자 none' 전제 테스트 3개가 실패했고, 실제 키가 테스트 서버에 들어갔음.
+      env: {
+        DEFECTLENS_PORT: String(BACKEND_PORT),
+        DEFECTLENS_DATA_DIR: process.env.DL_E2E_DATA!,
+        DEFECTLENS_AI_PROVIDER: "",
+        DEFECTLENS_GEMINI_MODEL: "",
+        GEMINI_API_KEY: "",
+        GOOGLE_API_KEY: "",
+        ANTHROPIC_API_KEY: "",
+        DEFECTLENS_FIGMA_TOKEN: "",
+        DEFECTLENS_CONFLUENCE_SITE: "",
+        DEFECTLENS_CONFLUENCE_EMAIL: "",
+        DEFECTLENS_CONFLUENCE_TOKEN: "",
+      },
       reuseExistingServer: false,
     },
     {
